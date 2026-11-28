@@ -1,113 +1,150 @@
-# Flugpreis-Alarm
+# Flugalarm – Flight Price Alerts
 
-Lern- und Portfolioprojekt: eine Web-App (PWA), die Flugpreis-Alarme verwaltet,
-plus ein Python-Backend (FastAPI), das die Preise zeitgesteuert überwacht und
-bei passenden Angeboten eine Push-Benachrichtigung schickt.
+A web app (PWA) that watches flight prices for you. You describe a trip
+(route, travel window, max. stops, max. price), a background worker checks
+prices on a schedule, rates them against the price history, and sends a push
+notification when a fare fits.
 
-**Stand: M0 (Setup) und M1 (Datenbankmodell) abgeschlossen.**
-Backend läuft, das vollständige Schema ist migriert, das Web-Frontend zeigt den
-Backend-Status an.
+Built as a learning and portfolio project during my studies in AI for Business.
 
-> **Plattform:** Der Client ist eine **Web-App (PWA)**, entwickelt auf Windows,
-> lauffähig auf dem iPhone — ursprünglich als native iOS-App geplant, aus
-> praktischen Gründen umgestellt. Das „Warum" und alle Details:
-> **[docs/PLATTFORM-WEB.md](docs/PLATTFORM-WEB.md)**.
+![Alert list](docs/screenshots/alarme.jpg)
 
-📄 Planungsgrundlage: **[docs/PROJEKTPLAN.md](docs/PROJEKTPLAN.md)** —
-Architektur, Datenmodell, Ablauf, alle Meilensteine, Risiken, Teststrategie.
+| Price history and offers | New alert from one sentence |
+|---|---|
+| ![Detail view](docs/screenshots/detail.jpg) | ![New alert](docs/screenshots/neuer-alarm.jpg) |
 
----
+*Screenshots from the built-in demo mode (sample data).*
 
-## In fünf Minuten zum Laufen
+## Status
 
-Voraussetzungen: Docker und [uv](https://docs.astral.sh/uv/). **Kein Node.js,
-kein Mac.**
+**The code for all features is done, and it is tested. The app is not deployed.**
 
-```bash
-# 1. Datenbank starten
-docker compose up -d db
+| What | State |
+|---|---|
+| Backend, database, auth, alerts, worker, statistics, push, Claude texts | Done, covered by tests |
+| Web client (login, alerts, detail view, push) | Done, browser-tested |
+| Live flight prices | **Not working right now.** The app used the Amadeus Self-Service API, which Amadeus shut down on 17 July 2026. The flight source sits behind one interface (`Flugsuche`), so a new provider means one new client class. [Ignav](https://ignav.com) is the planned replacement. |
+| Deployment | Open. Needs Supabase, a flight API key, an Anthropic key and VAPID keys. |
 
-# 2. Backend einrichten, Schema anlegen, starten
-cd backend
-cp .env.example .env
-uv sync
-uv run alembic upgrade head
-uv run uvicorn app.main:app --reload
+You can still see the whole client working: the **demo mode** answers every
+backend call in the browser with sample data (see Quick start).
+
+## Features
+
+- Create alerts by form, or type one sentence ("Munich to Lisbon in October,
+  max 250 €") and Claude fills in the form for you.
+- A worker process checks due alerts on a schedule and stores every result as
+  price history, even when nothing matches.
+- Prices are rated with plain statistics (median, deviation, best price so
+  far), not by an AI.
+- Push notifications via Web Push, also on iPhone (iOS 16.4+, installed PWA).
+- Claude writes the short notification text. If Claude is down, a template
+  takes over and the core feature keeps working.
+- Account deletion removes all data (GDPR).
+
+## Architecture
+
+```mermaid
+flowchart LR
+    U[Browser / iPhone PWA] -->|HTTPS + JWT| API[FastAPI API]
+    U -->|login only| SB[Supabase Auth]
+    API --> DB[(PostgreSQL)]
+    W[Worker<br/>APScheduler] --> DB
+    W -->|Flugsuche interface| FS[Flight price API<br/>Amadeus → Ignav]
+    W -->|Texter interface| C[Claude API]
+    W -->|PushVersand interface| P[Web Push / VAPID]
+    P --> U
 ```
 
-Prüfen:
+Three rules shaped the design:
 
-```console
-$ curl -s localhost:8000/health
-{"status":"ok","database":"ok","version":"0.1.0","environment":"local"}
-```
+1. **The client is dumb.** It shows data and sends forms. Every rating happens
+   in the backend.
+2. **No secrets in the client.** API keys live only in backend environment
+   variables.
+3. **Claude writes, it does not decide.** Price rating is deterministic Python.
+   Claude only turns text into search criteria and writes short explanations.
 
-Steht dort `"database":"ok"`, ist die ganze Kette Backend → Postgres bewiesen.
+Two processes share one database: the API answers fast, and the worker does
+the slow external calls. Every external service sits behind a small Python
+protocol, so tests swap in fakes and never touch the network.
+
+## Tech stack
+
+- **Backend:** Python 3.11+, FastAPI, SQLAlchemy 2.0 (async), Alembic, Pydantic v2, APScheduler, uv
+- **Database:** PostgreSQL 16 (Docker locally, Supabase planned)
+- **Client:** plain HTML, CSS and JavaScript as a PWA. No framework, no Node.
+- **Auth:** Supabase Auth, backend verifies the JWT
+- **AI:** Claude API with structured output (Pydantic schemas)
+- **Push:** Web Push with VAPID (`pywebpush`)
+- **Quality:** pytest, ruff, mypy (strict)
+
+## Quick start
+
+**See the client in demo mode (no backend, no accounts):**
 
 ```bash
-# 3. Frontend ausliefern (zweites Terminal) — Python reicht, kein Node nötig
 cd web
 python -m http.server 3000
 ```
 
-Im Browser <http://localhost:3000> öffnen. Die Seite zeigt einen grünen Haken
-und darunter Datenbankstatus, Version und Umgebung.
+Open <http://localhost:3000/?demo> and log in with any email and password.
 
-Alle Befehle sind auch als `make`-Ziele hinterlegt — `make help` zeigt sie an.
+**Run the backend** (needs [uv](https://docs.astral.sh/uv/) and Docker):
 
----
-
-## Was bisher entstanden ist
-
-```
-.
-├── docker-compose.yml       Postgres 16 (+ optional die API im Container)
-├── Makefile                 Kurzbefehle für den Alltag — `make help`
-├── docs/PROJEKTPLAN.md      Die vollständige Planung
-├── docs/PLATTFORM-WEB.md    Warum Web statt iOS, mit allen Deltas
-├── backend/                 FastAPI, siehe backend/README.md
-│   ├── app/models/          die sechs Tabellen des MVP
-│   ├── alembic/versions/    Migrationen
-│   └── tests/               18 Tests (2 ohne DB, 16 Integrationstests)
-└── web/                     Web-Frontend, siehe web/README.md
-    └── index.html, app.js …  Statusanzeige in drei Zuständen
+```bash
+docker compose up -d db
+cd backend
+cp .env.example .env
+uv sync
+uv run alembic upgrade head
+uv run uvicorn app.main:app --reload    # API on :8000, docs on /docs
+uv run python -m app.jobs.worker         # worker, second terminal
 ```
 
-**M0** — Der `/health`-Endpunkt ist bewusst mehr als „Hello World": Er prüft
-die Datenbankverbindung und antwortet auch dann, wenn sie fehlt. Das Frontend
-stellt Lade-, Erfolgs- und Fehlerzustand schon jetzt getrennt dar — genau das
-Muster, das ab M4 jeder Bildschirm bekommt.
+`make help` lists all shortcuts.
 
-**M1** — Das Schema enthält nicht nur Spalten, sondern die Regeln selbst:
-Startflughafen ≠ Zielflughafen, Rückflug nicht vor Hinflug, IATA-Codes in
-Großbuchstaben, Prüfintervall mindestens 15 Minuten. Und der UNIQUE-Index auf
-`notification_logs.dedupe_key` — der Schutz vor doppelten Push-Nachrichten —
-ist eine Datenbank-Garantie, keine Programmlogik, die man vergessen kann.
-16 Integrationstests belegen das; ohne laufende Datenbank überspringen sie sich
-selbst, statt rot zu werden.
+## Tests
 
-## Geplanter Aufbau
+```bash
+cd backend
+uv run pytest -q
+uv run ruff check . && uv run mypy app
+```
 
-| Teil | Technologie |
-|---|---|
-| Frontend | Web-App / PWA: HTML, CSS, JavaScript (vorerst ohne Framework) |
-| Backend | Python 3.12, FastAPI, SQLAlchemy 2.0 (async), Alembic |
-| Datenbank | PostgreSQL — lokal via Docker, später Supabase |
-| Auth | Supabase Auth (JWT) |
-| Flugdaten | Amadeus Flight Offers Search |
-| Push | Web-Push (VAPID) — kostenlos, funktioniert auf dem iPhone ab iOS 16.4 |
-| KI | Claude API (`claude-haiku-4-5`) — nur Sprachverarbeitung und Erklärtexte |
+394 tests in total. Without a database: 247 passed, 147 skipped. With PostgreSQL, the last full run passed all 394.
 
-## Grundregeln
+Integration tests run against a real PostgreSQL and skip themselves when no
+database is reachable. No test calls an external API.
 
-1. Die App ruft niemals selbst Flugpreis-APIs auf — das macht ausschließlich
-   das Backend.
-2. API-Schlüssel liegen ausschließlich in Umgebungsvariablen des Backends,
-   niemals im Client. Im Frontend steht genau eine Adresse: die des Backends.
-3. Die Bewertung „günstiges Angebot?" ist deterministische Statistik in Python.
-   Claude formuliert nur die Erklärung dazu.
+## Roadmap
 
-## Nächster Schritt
+| Milestone | Content | Status |
+|---|---|---|
+| M0 | Project setup, `/health`, Docker | ✅ |
+| M1 | Data model, 6 tables, first migration | ✅ |
+| M2 | Auth chain with Supabase JWT | ✅ |
+| M3 | CRUD for price alerts | ✅ |
+| M4 | Web client with login and alert management | ✅ |
+| M5 | Flight search client (Amadeus) | ✅, provider shut down |
+| M6 | Worker connects alerts and flight search | ✅ |
+| M7 | Price statistics rate offers | ✅ |
+| M8 | Push notifications via Web Push | ✅ |
+| M9 | Result view with detail page and deep link | ✅ |
+| M10 | Claude writes notification texts | ✅ |
+| M11 | Free text fills in the alert form | ✅ |
+| M12 | Hardening (rate limit, logging, cleanup) ✅ · deployment open | 🟡 |
+| Next | Replace Amadeus with Ignav | ⬜ |
 
-**M2 — Auth-Kette.** Supabase-Projekt anlegen, JWT-Prüfung im Backend,
-`GET /me` gibt mit gültigem Token die User-ID zurück.
+Planning documents are in German: [`docs/PROJEKTPLAN.md`](docs/PROJEKTPLAN.md)
+(architecture, data model, risks) and
+[`docs/PLATTFORM-WEB.md`](docs/PLATTFORM-WEB.md) (why web instead of native iOS).
+
+## How this was built
+
+I built this project with [Claude Code](https://claude.com/claude-code) as an
+AI pair programmer. I set the requirements, made the product and architecture
+decisions (for example: web instead of iOS, Supabase instead of custom auth,
+statistics instead of AI for the price rating), and reviewed and tested every
+milestone before moving on. Claude Code wrote most of the code under that
+direction and explained each step.

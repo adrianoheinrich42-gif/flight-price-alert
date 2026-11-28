@@ -50,14 +50,18 @@ function authUrl(pfad) {
 
 // --- Sitzung speichern und lesen -------------------------------------------
 
+// Rückfall, wenn der Browser `localStorage` sperrt (privates Fenster,
+// eingebettete Vorschau): dann gilt die Sitzung nur bis zum Neuladen.
+let imSpeicher = null;
+
 function lade() {
   try {
     const roh = localStorage.getItem(SPEICHER_SCHLUESSEL);
-    return roh ? JSON.parse(roh) : null;
+    return roh ? JSON.parse(roh) : imSpeicher;
   } catch {
-    // Kaputter Eintrag (von Hand bearbeitet, alte Version): wie „nicht
-    // angemeldet" behandeln, statt die ganze App scheitern zu lassen.
-    return null;
+    // Kaputter Eintrag (von Hand bearbeitet, alte Version) oder gesperrter
+    // Speicher: lieber „nicht angemeldet" als eine abstürzende App.
+    return imSpeicher;
   }
 }
 
@@ -71,12 +75,22 @@ function speichere(antwort) {
       antwort.expires_at ?? Math.floor(Date.now() / 1000) + (antwort.expires_in ?? 3600),
     email: antwort.user?.email ?? null,
   };
-  localStorage.setItem(SPEICHER_SCHLUESSEL, JSON.stringify(sitzung));
+  imSpeicher = sitzung;
+  try {
+    localStorage.setItem(SPEICHER_SCHLUESSEL, JSON.stringify(sitzung));
+  } catch {
+    // gesperrt — `imSpeicher` reicht für diese Sitzung
+  }
   return sitzung;
 }
 
 function vergiss() {
-  localStorage.removeItem(SPEICHER_SCHLUESSEL);
+  imSpeicher = null;
+  try {
+    localStorage.removeItem(SPEICHER_SCHLUESSEL);
+  } catch {
+    // gesperrt — nichts zu löschen
+  }
 }
 
 export function angemeldeteEmail() {
@@ -121,6 +135,8 @@ function uebersetzeFehler(status, koerper) {
 }
 
 async function rufeAuf(pfad, daten, zusatzKopf = {}) {
+  if (AppConfig.demo) return (await import("./demo.js")).demoSitzung(daten?.email);
+
   if (!istEingerichtet()) {
     throw new AnmeldeFehler(
       "Die App ist noch nicht mit Supabase verbunden. Trage supabaseUrl und " +

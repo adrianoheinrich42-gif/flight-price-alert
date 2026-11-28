@@ -110,6 +110,8 @@ async function fehlerAusAntwort(antwort) {
  * der Verbindungstest soll auch vor dem Login funktionieren.
  */
 async function rufeAuf(pfad, { methode = "GET", daten = null, ohneToken = false } = {}) {
+  if (AppConfig.demo) return (await import("./demo.js")).demoAntwort(methode, pfad, daten);
+
   const kopf = { Accept: "application/json" };
 
   if (!ohneToken) {

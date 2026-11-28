@@ -33,4 +33,8 @@ export const AppConfig = {
   // ausschließlich in Backend-Umgebungsvariablen.
   supabaseUrl: "",
   supabaseAnonKey: "",
+
+  // Demo-Modus (`index.html?demo`): Beispieldaten statt Backend und Supabase,
+  // siehe demo.js. Zum Herzeigen ohne Server und ohne Konten.
+  demo: new URLSearchParams(location.search).has("demo"),
 };

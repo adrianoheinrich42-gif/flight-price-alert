@@ -131,10 +131,14 @@ function zeichneAngebot(angebot) {
 
   const fuss = document.createElement("p");
   fuss.className = "fussnote";
+  // `null` heißt „unbekannt", nicht „kein Gepäck" (Regel aus M5).
+  const stueck = angebot.included_checked_bags;
   const gepaeck =
-    angebot.included_checked_bags && angebot.included_checked_bags > 0
-      ? `${angebot.included_checked_bags} Gepäckstück inklusive`
-      : "ohne aufgegebenes Gepäck";
+    stueck == null
+      ? "Gepäck: unbekannt"
+      : stueck > 0
+        ? `${stueck} ${stueck === 1 ? "Gepäckstück" : "Gepäckstücke"} inklusive`
+        : "ohne aufgegebenes Gepäck";
   fuss.textContent = gepaeck;
   eintrag.append(fuss);
 

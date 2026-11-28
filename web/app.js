@@ -185,7 +185,7 @@ function angezeigterAlarm() {
 function setzeAnker(wert) {
   // `replaceState` statt `location.hash =`: Das löst kein `hashchange` aus und
   // legt keinen zusätzlichen Eintrag in der Verlaufsliste an.
-  history.replaceState(null, "", wert || location.pathname);
+  history.replaceState(null, "", wert || location.pathname + location.search);
 }
 
 async function oeffneDetail(alarm) {

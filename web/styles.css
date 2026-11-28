@@ -13,14 +13,26 @@
   --rand: #e5e7eb;
 }
 
+/* Dunkel nach System-Einstellung — außer jemand hat ausdrücklich „hell"
+   gewählt (`data-theme`, z. B. in der claude.ai-Vorschau). */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --text: #f3f4f6;
     --grau: #9ca3af;
     --karte: #1f2430;
     --hintergrund: #111318;
     --rand: #333a49;
+    color-scheme: dark;
   }
+}
+
+:root[data-theme="dark"] {
+  --text: #f3f4f6;
+  --grau: #9ca3af;
+  --karte: #1f2430;
+  --hintergrund: #111318;
+  --rand: #333a49;
+  color-scheme: dark;
 }
 
 * {
@@ -508,4 +520,13 @@ dialog::backdrop {
 
 .verweis:hover {
   color: var(--rot, #b3261e);
+}
+
+/* Hinweisband im Demo-Modus (demo.js) */
+.demo-band {
+  background: var(--orange);
+  color: #fff;
+  font-size: 0.85rem;
+  padding: 0.5rem 1rem;
+  text-align: center;
 }
