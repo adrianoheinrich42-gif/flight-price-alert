@@ -45,10 +45,10 @@ gibt es eine eigene Schritt-für-Schritt-Anleitung im Ordner `anleitungen/`**
 
 | # | Was | Ohne das … | Anleitung |
 |---|---|---|---|
-| 1 | **Supabase-Projekt** | kann sich niemand anmelden | `01-Supabase-einrichten.docx` |
+| 1 | **Supabase-Projekt** | ✅ **erledigt** (29.11.2026): Projekt „Flight alarm“, Region eu-west-1, Data API **aus**, RLS automatisch an. DB + Auth laufen | `01-Supabase-einrichten.docx` |
 | 2 | ~~Amadeus-Zugang~~ → **Ignav-Schlüssel** | ✅ **erledigt** (29.11.2026), steht in `backend/.env` | `02-Amadeus-Zugang.docx` ist veraltet |
 | 3 | **Anthropic-Schlüssel** | schreibt der Baukasten statt Claude; Freitextfeld meldet „nicht verfügbar" | `03-Anthropic-Schluessel.docx` |
-| 4 | **VAPID-Schlüsselpaar** | geht keine Push raus (1 Befehl, 1 Sekunde) | `04-VAPID-Schluesselpaar.docx` |
+| 4 | **VAPID-Schlüsselpaar** | ✅ **erledigt** (29.11.2026), in `backend/.env` — **nie neu erzeugen** | `04-VAPID-Schluesselpaar.docx` |
 
 Danach: `05-Deployment.docx` und `06-iPhone-Push-testen.docx`.
 
@@ -106,7 +106,31 @@ die Fixture war nie echt. Anbieter verglichen (Ignav, SerpApi, Duffel) →
   „ohne Gepäck" angezeigt; `?demo` ging beim Zurücksetzen des Ankers verloren.
 - **README auf Englisch** mit Screenshots (`docs/screenshots/`).
 
-**Ignav-Verbrauch bisher: 2 von 1.000 Gratis-Anfragen** (Fixture + Abnahme).
+**Ignav-Verbrauch bisher: 4 von 1.000 Gratis-Anfragen.**
+
+### Erster echter Ende-zu-Ende-Lauf (29.11.2026, auf dem Laptop des Nutzers)
+
+Anmeldung im Browser → Alarm MUC→FCO (8.–19.12.2026, direkt, ≤ 400 €) →
+Worker fragt Ignav (HTTP 200) → bester Preis 316 € → 7 Angebote in Supabase →
+**Web-Push über FCM an Chrome zugestellt, Nutzer hat die Nachricht gesehen.**
+
+Dafür nötig und erledigt:
+- **Supabase-DB** per Session-Pooler (`aws-0-eu-west-1.pooler.supabase.com:5432`,
+  Treiber `postgresql+asyncpg://`). Das DB-Passwort enthält ein `@` und
+  steht deshalb URL-kodiert (`%40`) in der `.env`. `alembic upgrade head` lief
+  gegen Supabase, alle 6 Tabellen + RLS an.
+- **ES256-Token:** Neue Supabase-Projekte signieren mit ECC (P-256). Das
+  Backend holt den öffentlichen Schlüssel aus `…/auth/v1/.well-known/jwks.json`
+  (`core/security.py`); `SUPABASE_JWT_SECRET` bleibt leer.
+- **`web/config.js`** enthält Supabase-URL und *Publishable Key* (öffentlich).
+- **Worker-Absturz unter Windows behoben:** `add_signal_handler` gibt es dort
+  nicht (`NotImplementedError`).
+
+So startet man lokal (aus `backend/`, uv liegt unter
+`%APPDATA%\Python\Python315\Scripts\uv.exe`):
+`uv run uvicorn app.main:app --port 8000` · `uv run python -m app.jobs.worker` ·
+aus dem Projektordner `py -m http.server 3000 -d web` → http://localhost:3000.
+Push nur im normalen Chrome/Edge testen, nicht im eingebauten Browser-Fenster.
 
 ## Session 08.08.2026: M10, M11, M12a
 
@@ -229,10 +253,9 @@ nicht ins Bild — beides hätte beim ersten Deployment sofort geknallt.
 
 **Alles committet (lokal auf `main`), nichts halbfertig, nichts gepusht.**
 
-Echte Flugpreise funktionieren. Für einen echten Ende-zu-Ende-Lauf fehlen
-noch **Datenbank und Anmeldung**: lokal Postgres (siehe Stolperfallen) und ein
-Supabase-Projekt. Ziel des Nutzers: erst wenn die App wirklich läuft, kommt
-sie aufs GitHub-Portfolio.
+**Die App läuft lokal komplett echt** (Anmeldung, Supabase-DB, Ignav,
+Web-Push). Ziel des Nutzers: erst wenn sie auch im Netz läuft, kommt sie aufs
+GitHub-Portfolio. Offen: Buchungslink, optional Claude-Schlüssel, Deployment.
 
 ---
 
@@ -240,12 +263,10 @@ sie aufs GitHub-Portfolio.
 
 ### Sobald die Zugänge da sind (in dieser Reihenfolge)
 
-1. **Supabase-Projekt anlegen** (Nutzer, `anleitungen/01-…`) und lokal einmal
-   komplett durchspielen: Postgres starten, `alembic upgrade head`, API,
-   Worker, `web/` ausliefern. Ein Alarm auf einer echten Strecke, dann im
-   Worker-Log nachsehen, ob Ignav antwortet. **Jeder Prüflauf kostet eine
-   Ignav-Anfrage** — Prüfintervall beim Testen nicht zu kurz wählen.
-2. **Buchungslink** über `/api/fares/booking-links` für gemeldete Treffer.
+1. **Buchungslink** über `/api/fares/booking-links` für gemeldete Treffer
+   (Ignav verlangt einen Link neben angezeigten Preisen).
+2. *(optional)* **Anthropic-Schlüssel** für Claude-Texte und Freitextfeld.
+   **Jeder Prüflauf kostet eine Ignav-Anfrage** — beim Testen bedenken.
 3. **Claude-Qualität messen** — zwei Dinge, beide bisher ungeprüft:
    - *Texte (M10):* `SELECT title, body, text_quelle FROM notification_logs
      ORDER BY sent_at DESC LIMIT 5;` Steht dort dauerhaft `baukasten`, greift
