@@ -40,3 +40,6 @@ build/
 .idea/
 .vscode/
 *.swp
+
+# Lokale Zuordnung der Netlify-CLI
+.netlify/
