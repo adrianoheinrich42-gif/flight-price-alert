@@ -179,7 +179,12 @@ async def main() -> None:
     beenden = asyncio.Event()
     schleife = asyncio.get_running_loop()
     for signalnummer in (signal.SIGINT, signal.SIGTERM):
-        schleife.add_signal_handler(signalnummer, beenden.set)
+        try:
+            schleife.add_signal_handler(signalnummer, beenden.set)
+        except NotImplementedError:
+            # Windows kennt das nicht. Strg-C bricht dort `asyncio.run` ab, und
+            # das `finally` unten räumt trotzdem auf.
+            pass
 
     scheduler.start()
     # Einmal sofort loslegen, statt den ersten Takt abzuwarten.

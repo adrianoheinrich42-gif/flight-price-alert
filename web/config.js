@@ -31,8 +31,8 @@ export const AppConfig = {
   // ⚠️ Der `service_role`-Schlüssel gehört NIEMALS hierher. Der steht direkt
   // daneben im Dashboard und sieht fast gleich aus — er darf alles und gehört
   // ausschließlich in Backend-Umgebungsvariablen.
-  supabaseUrl: "",
-  supabaseAnonKey: "",
+  supabaseUrl: "https://cdkxlefqznhcqohiuouv.supabase.co",
+  supabaseAnonKey: "sb_publishable_pbChGpVgg-vI57T-CkrgpA_UPJmzq2r",
 
   // Demo-Modus (`index.html?demo`): Beispieldaten statt Backend und Supabase,
   // siehe demo.js. Zum Herzeigen ohne Server und ohne Konten.
