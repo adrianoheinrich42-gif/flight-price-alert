@@ -142,17 +142,56 @@ function zeichneAngebot(angebot) {
   fuss.textContent = gepaeck;
   eintrag.append(fuss);
 
-  if (angebot.booking_url) {
-    const link = document.createElement("a");
-    link.className = "btn btn--primaer";
-    link.href = angebot.booking_url;
-    link.target = "_blank";
-    link.rel = "noopener noreferrer";
-    link.textContent = "Zum Angebot";
-    eintrag.append(link);
-  }
+  eintrag.append(angebot.booking_url ? buchungsLink(angebot.booking_url, "") : buchungsKnopf(angebot));
 
   return eintrag;
+}
+
+function buchungsLink(url, anbieter) {
+  const link = document.createElement("a");
+  link.className = "btn btn--primaer";
+  link.href = url;
+  link.target = "_blank";
+  link.rel = "noopener noreferrer";
+  link.textContent = anbieter ? `Weiter zu ${anbieter}` : "Zum Angebot";
+  return link;
+}
+
+/**
+ * Knopf, der den Buchungslink erst auf Klick holt (kostet eine Ignav-Anfrage).
+ *
+ * Danach wird er zu einem echten Link „Weiter zu Lufthansa", den der Nutzer
+ * selbst anklickt. Ein `window.open` nach dem Warten blockieren Browser als
+ * Pop-up — und so sieht man vorher, wo man landet.
+ */
+function buchungsKnopf(angebot) {
+  const huelle = document.createElement("div");
+  huelle.className = "buchen";
+  const knopf = document.createElement("button");
+  knopf.type = "button";
+  knopf.className = "btn btn--primaer";
+  knopf.textContent = "Zum Angebot";
+  const fehler = document.createElement("p");
+  fehler.className = "fehler";
+  fehler.hidden = true;
+
+  knopf.addEventListener("click", async () => {
+    knopf.disabled = true;
+    knopf.textContent = "Link wird geholt …";
+    fehler.hidden = true;
+    try {
+      const link = await Api.buchungslink(angebot.id);
+      huelle.replaceWith(buchungsLink(link.url, link.anbieter));
+    } catch (grund) {
+      knopf.disabled = false;
+      knopf.textContent = "Zum Angebot";
+      fehler.textContent = grund.message;
+      fehler.hidden = false;
+    }
+  });
+
+  huelle.append(knopf, fehler);
+  return huelle;
 }
 
 function flugzeile(richtung, segmente, dauer, stops) {

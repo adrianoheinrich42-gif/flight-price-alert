@@ -61,7 +61,7 @@ def make_client(aufzeichnung: Aufzeichnung, **overrides: object) -> IgnavClient:
     werte: dict[str, object] = {"ignav_api_key": "test-key", "ignav_base_url": "https://x.test"}
     werte.update(overrides)
     http = httpx.AsyncClient(transport=httpx.MockTransport(aufzeichnung))
-    return IgnavClient(Settings(**werte), http=http)  # type: ignore[arg-type]
+    return IgnavClient(Settings(_env_file=None, **werte), http=http)  # type: ignore[arg-type,call-arg]
 
 
 async def test_fehlender_schluessel_meldet_konfigurationsfehler():
@@ -182,7 +182,28 @@ async def test_netzwerkfehler_gilt_als_voruebergehend():
         raise httpx.ConnectError("keine Verbindung", request=request)
 
     http = httpx.AsyncClient(transport=httpx.MockTransport(kaputt))
-    client = IgnavClient(Settings(ignav_api_key="k"), http=http)  # type: ignore[call-arg]
+    client = IgnavClient(Settings(_env_file=None, ignav_api_key="k"), http=http)  # type: ignore[call-arg]
     with pytest.raises(FlugsucheUnavailable):
         await client.suche(ANFRAGE)
     await client.aclose()
+
+
+async def test_buchungslink_schickt_die_ignav_id():
+    body = json.loads(
+        (Path(__file__).parent / "fixtures" / "ignav_booking_links_muc_fco.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    aufzeichnung = Aufzeichnung(body=body)
+    async with make_client(aufzeichnung) as client:
+        link = await client.buchungslink("abc123")
+
+    assert aufzeichnung.anfragen[0].url.path == "/api/fares/booking-links"
+    assert aufzeichnung.koerper == {"ignav_id": "abc123"}
+    assert link is not None and link.anbieter == "Lufthansa"
+
+
+async def test_buchungslink_fehler_werden_uebersetzt():
+    async with make_client(Aufzeichnung(status=503, body={})) as client:
+        with pytest.raises(FlugsucheUnavailable):
+            await client.buchungslink("abc123")

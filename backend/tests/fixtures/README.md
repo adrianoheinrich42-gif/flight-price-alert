@@ -29,3 +29,10 @@ sind dann bewusst anzupassen, nicht die Fixture.
 
 Die frühere Amadeus-Fixture war **nachgebaut**, nie echt, und ist mit dem
 Amadeus-Code entfernt worden (in der Git-Historie bis Commit `e7a402b`).
+
+## `ignav_booking_links_muc_fco.json`
+
+**Echter Mitschnitt** von `POST https://ignav.com/api/fares/booking-links`
+(29.11.2026) für das günstigste Angebot MUC ⇄ FCO, 08.–19.12.2026, direkt,
+316 €. Eine Buchungsoption für beide Richtungen mit genau einem Link:
+direkt bei Lufthansa, gleicher Preis.

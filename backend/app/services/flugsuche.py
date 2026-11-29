@@ -66,6 +66,25 @@ class Flugsuche(Protocol):
     async def suche(self, anfrage: Suchanfrage) -> list[Flugangebot]: ...
 
 
+@dataclass(frozen=True)
+class Buchungslink:
+    """Wohin der Nutzer zum Buchen geht — und bei wem er dann landet."""
+
+    url: str
+    anbieter: str
+
+
+class Buchungsquelle(Protocol):
+    """Holt den Buchungslink zu einem gefundenen Angebot.
+
+    Eigenes Protokoll, weil der Link **auf Klick** in der API geholt wird,
+    nicht im Prüflauf: Jeder Abruf kostet eine Anfrage, und die soll nur
+    entstehen, wenn jemand wirklich buchen will.
+    """
+
+    async def buchungslink(self, anbieter_id: str) -> Buchungslink | None: ...
+
+
 def filtere_nach_umstiegen(angebote: list[Flugangebot], max_stops: int) -> list[Flugangebot]:
     """Angebote mit mehr Umstiegen als erlaubt aussortieren.
 

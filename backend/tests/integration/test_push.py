@@ -32,7 +32,8 @@ from tests.attrappen import FlugsucheAttrappe, PushVersandAttrappe, baue_angebot
 
 JETZT = datetime(2026, 8, 7, 12, 0, tzinfo=UTC)
 
-EINSTELLUNGEN = Settings(
+EINSTELLUNGEN = Settings(  # type: ignore[call-arg]
+    _env_file=None,
     push_abkuehlphase_stunden=6,
     push_mindest_verbesserung_prozent=5.0,
 )

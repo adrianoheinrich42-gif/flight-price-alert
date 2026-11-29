@@ -38,7 +38,9 @@ from tests.attrappen import (
 
 JETZT = datetime(2026, 8, 7, 12, 0, tzinfo=UTC)
 
-EINSTELLUNGEN = Settings(push_abkuehlphase_stunden=6, push_mindest_verbesserung_prozent=5.0)
+EINSTELLUNGEN = Settings(
+    _env_file=None, push_abkuehlphase_stunden=6, push_mindest_verbesserung_prozent=5.0
+)
 
 BEWERTUNG = Preisbewertung(
     preis_cents=18950,

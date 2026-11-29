@@ -172,6 +172,8 @@ export const Api = {
 
   angebote: (alarmId) => rufeAuf(`/alerts/${alarmId}/offers`),
   verlauf: (alarmId) => rufeAuf(`/alerts/${alarmId}/verlauf`),
+  // POST: der erste Abruf kostet eine Ignav-Anfrage und speichert den Link.
+  buchungslink: (angebotId) => rufeAuf(`/offers/${angebotId}/buchungslink`, { methode: "POST" }),
 
   pushConfig: () => rufeAuf("/push/config"),
   pushAnmelden: (subscription) =>

@@ -234,7 +234,9 @@ async def test_unbelegte_zahl_fuehrt_zum_baukasten():
 def texter_mit_antwort(handler: object) -> ClaudeTexter:
     """Ein echter `ClaudeTexter`, dessen HTTP-Schicht ins Leere greift."""
     transport = httpx.MockTransport(handler)  # type: ignore[arg-type]
-    settings = Settings(anthropic_api_key="sk-ant-attrappe", anthropic_max_retries=0)
+    settings = Settings(
+        _env_file=None, anthropic_api_key="sk-ant-attrappe", anthropic_max_retries=0
+    )
     return ClaudeTexter(settings, http_client=httpx.AsyncClient(transport=transport))
 
 

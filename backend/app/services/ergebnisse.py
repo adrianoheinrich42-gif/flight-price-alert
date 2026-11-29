@@ -1,8 +1,8 @@
 """Ergebnisse lesen (M9) — Angebote und Preisverlauf eines Alarms.
 
-Reines Lesen; hier wird nichts geschrieben und nichts entschieden. Die
-Bewertung kommt fertig aus `price_stats.py`, die Angebote hat der Prüflauf
-abgelegt.
+Fast nur Lesen; entschieden wird hier nichts. Die Bewertung kommt fertig aus
+`price_stats.py`, die Angebote hat der Prüflauf abgelegt. Einzige Schreibstelle:
+der auf Klick geholte Buchungslink wird am Angebot zwischengespeichert.
 
 **Fremdes ergibt 404, nie 403** — dieselbe Regel wie beim Alarm-CRUD. Umgesetzt
 dadurch, dass `user_id` in **jeder** Abfrage in der WHERE-Klausel steht, statt
@@ -20,6 +20,7 @@ from app.models.flight_offer import FlightOffer
 from app.models.notification_log import NotificationLog
 from app.models.price_alert import PriceAlert
 from app.schemas.ergebnis import PreisbewertungResponse, PreisverlaufResponse, VerlaufsPunkt
+from app.services.flugsuche import Buchungslink, Buchungsquelle
 from app.services.price_stats import (
     VERGLEICHSFENSTER_TAGE,
     Preisbewertung,
@@ -78,6 +79,30 @@ async def hole_angebot(
         .where(FlightOffer.id == offer_id, PriceAlert.user_id == user_id)
     )
     return ergebnis.scalar_one_or_none()
+
+
+async def buchungslink_fuer(
+    session: AsyncSession, angebot: FlightOffer, quelle: Buchungsquelle
+) -> Buchungslink | None:
+    """Den Buchungslink zu einem (bereits auf Besitz geprüften) Angebot.
+
+    Beim ersten Mal fragt `quelle` den Anbieter — das kostet eine Anfrage —,
+    danach steht der Link in `booking_url` und kommt ohne Anfrage zurück.
+    Die Kennung des Anbieters steckt in der gespeicherten Rohantwort.
+    Wirft `FlugsucheError`-Unterklassen, wenn der Anbieter nicht antwortet.
+    """
+    if angebot.booking_url:
+        return Buchungslink(url=angebot.booking_url, anbieter="")
+
+    anbieter_id = (angebot.raw_payload or {}).get("ignav_id")
+    if not isinstance(anbieter_id, str) or not anbieter_id:
+        return None
+
+    link = await quelle.buchungslink(anbieter_id)
+    if link is not None:
+        angebot.booking_url = link.url
+        await session.commit()
+    return link
 
 
 async def hole_verlauf(

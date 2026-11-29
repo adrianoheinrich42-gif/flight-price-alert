@@ -34,6 +34,7 @@ import httpx
 from app.config import Settings
 from app.schemas.flight_offer import Flugangebot, Flugsegment, Teilstrecke
 from app.services.flugsuche import (
+    Buchungslink,
     FlugsucheAuthError,
     FlugsucheConfigError,
     FlugsucheError,
@@ -179,6 +180,39 @@ def normalisiere_antwort(antwort: dict[str, Any]) -> list[Flugangebot]:
     return angebote
 
 
+def waehle_buchungslink(antwort: dict[str, Any]) -> Buchungslink | None:
+    """Aus `/api/fares/booking-links` den einen Link auswählen, den wir zeigen.
+
+    Ignav liefert „Buchungsoptionen" (je eine für Hin und Rück, oder eine für
+    beides) mit je mehreren Links. Wir nehmen die Option, die die meisten
+    Richtungen in **einem** Kauf abdeckt — zwei getrennte Buchungen wären für
+    den Nutzer eine Falle. Darin bevorzugt: direkt bei der Airline, dann ein
+    Link auf genau diesen Flug statt auf eine Trefferliste.
+    """
+    optionen = antwort.get("booking_options") or []
+    beste: tuple[int, int, int] | None = None
+    gewaehlt: Buchungslink | None = None
+
+    for option in optionen:
+        richtungen = len(option.get("legs") or option.get("leg_indexes") or [])
+        for link in option.get("links") or []:
+            url = link.get("url")
+            if not isinstance(url, str) or not url.startswith("https://"):
+                continue  # nur echte, verschlüsselte Webadressen an den Nutzer
+            rang = (
+                richtungen,
+                int(link.get("provider_type") == "airline"),
+                int(link.get("specificity") == "exact_flight"),
+            )
+            if beste is None or rang > beste:
+                beste = rang
+                gewaehlt = Buchungslink(
+                    url=url, anbieter=str(link.get("provider_name") or "Anbieter")
+                )
+
+    return gewaehlt
+
+
 # ---------------------------------------------------------------------------
 # Der HTTP-Client
 # ---------------------------------------------------------------------------
@@ -219,23 +253,18 @@ class IgnavClient:
             koerper["max_price"] = anfrage.max_price_cents // 100
         return koerper
 
-    async def suche_roh(self, anfrage: Suchanfrage) -> dict[str, Any]:
-        """Die unveränderte Ignav-Antwort holen.
-
-        Getrennt von `suche()`: Das Skript `scripts.flugsuche --roh` braucht
-        genau das zum Erzeugen einer Fixture.
-        """
+    async def _post(self, pfad: str, koerper: dict[str, Any]) -> dict[str, Any]:
+        """Eine Anfrage an Ignav, mit Schlüssel und übersetzten Fehlern."""
         if not self._settings.ignav_api_key:
             raise FlugsucheConfigError(
                 "IGNAV_API_KEY fehlt. Konto auf ignav.com anlegen und den Schlüssel "
                 "in backend/.env eintragen."
             )
 
-        art = "round-trip" if anfrage.return_date is not None else "one-way"
         try:
             antwort = await self._http.post(
-                f"{self._settings.ignav_base_url}/api/fares/{art}",
-                json=self._koerper(anfrage),
+                f"{self._settings.ignav_base_url}{pfad}",
+                json=koerper,
                 headers={"X-Api-Key": self._settings.ignav_api_key},
             )
         except httpx.HTTPError as exc:
@@ -255,10 +284,30 @@ class IgnavClient:
             # 424: Ignavs eigene Datenquelle hat versagt — vorübergehend.
             raise FlugsucheUnavailable(f"Ignav-Störung: HTTP {status} — {_fehlertext(antwort)}")
         if status != 200:
-            raise FlugsucheError(f"Suche fehlgeschlagen: HTTP {status} — {_fehlertext(antwort)}")
+            raise FlugsucheError(
+                f"Ignav-Anfrage fehlgeschlagen: HTTP {status} — {_fehlertext(antwort)}"
+            )
 
         ergebnis: dict[str, Any] = antwort.json()
         return ergebnis
+
+    async def suche_roh(self, anfrage: Suchanfrage) -> dict[str, Any]:
+        """Die unveränderte Ignav-Antwort holen.
+
+        Getrennt von `suche()`: Das Skript `scripts.flugsuche --roh` braucht
+        genau das zum Erzeugen einer Fixture.
+        """
+        art = "round-trip" if anfrage.return_date is not None else "one-way"
+        return await self._post(f"/api/fares/{art}", self._koerper(anfrage))
+
+    async def buchungslink(self, anbieter_id: str) -> Buchungslink | None:
+        """Den Buchungslink zu einem Angebot aus einer früheren Suche holen.
+
+        Kostet eine Anfrage. `None`, wenn Ignav keinen brauchbaren Link kennt.
+        """
+        return waehle_buchungslink(
+            await self._post("/api/fares/booking-links", {"ignav_id": anbieter_id})
+        )
 
     async def suche(self, anfrage: Suchanfrage) -> list[Flugangebot]:
         """Suchen, übersetzen, filtern, die günstigsten `max_ergebnisse` zurückgeben.

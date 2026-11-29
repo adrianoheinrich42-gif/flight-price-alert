@@ -18,6 +18,7 @@ from app.services.ignav import (
     normalisiere_angebot,
     normalisiere_antwort,
     preis_zu_cent,
+    waehle_buchungslink,
 )
 
 FIXTURE = Path(__file__).parent / "fixtures" / "ignav_round_trip_muc_bcn.json"
@@ -132,3 +133,65 @@ def test_leere_antwort_ergibt_leere_liste():
 def test_einwegflug_hat_keinen_rueckflug(antwort):
     roh = dict(antwort["itineraries"][10], inbound=None)
     assert normalisiere_angebot(roh).rueckflug is None
+
+
+# --- Buchungslink ----------------------------------------------------------------
+
+BUCHUNG = Path(__file__).parent / "fixtures" / "ignav_booking_links_muc_fco.json"
+
+
+def _link(name: str, typ: str | None, genau: str | None, url: str = "https://x.test") -> dict:
+    return {"provider_name": name, "provider_type": typ, "specificity": genau, "url": url}
+
+
+def test_echter_buchungslink_wird_gewaehlt():
+    antwort = json.loads(BUCHUNG.read_text(encoding="utf-8"))
+
+    link = waehle_buchungslink(antwort)
+
+    assert link is not None
+    assert link.anbieter == "Lufthansa"
+    assert link.url.startswith("https://www.lufthansa.com/")
+
+
+def test_eine_buchung_fuer_beide_richtungen_schlaegt_zwei_einzelne():
+    antwort = {
+        "booking_options": [
+            {"legs": ["outbound"], "links": [_link("Nur Hin", "airline", "exact_flight")]},
+            {"legs": ["outbound", "inbound"], "links": [_link("Beides", "third_party", None)]},
+        ]
+    }
+    assert waehle_buchungslink(antwort).anbieter == "Beides"  # type: ignore[union-attr]
+
+
+def test_airline_schlaegt_vermittler():
+    antwort = {
+        "booking_options": [
+            {
+                "legs": ["outbound", "inbound"],
+                "links": [
+                    _link("Portal", "third_party", "exact_flight"),
+                    _link("LH", "airline", None),
+                ],
+            }
+        ]
+    }
+    assert waehle_buchungslink(antwort).anbieter == "LH"  # type: ignore[union-attr]
+
+
+def test_unsichere_oder_fehlende_urls_werden_ignoriert():
+    antwort = {
+        "booking_options": [
+            {"legs": ["outbound"], "links": [_link("Unsicher", "airline", None, "http://x.test")]},
+            {
+                "legs": ["outbound"],
+                "links": [_link("Skript", "airline", None, "javascript:alert(1)")],
+            },
+        ]
+    }
+    assert waehle_buchungslink(antwort) is None
+
+
+def test_ohne_buchungsoptionen_gibt_es_keinen_link():
+    assert waehle_buchungslink({"booking_options": []}) is None
+    assert waehle_buchungslink({}) is None

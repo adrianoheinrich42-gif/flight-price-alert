@@ -18,11 +18,13 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.routes.ergebnisse import hole_buchungsquelle
 from app.config import get_settings
 from app.db import get_db
 from app.main import app
 from app.models.flight_observation import FlightObservation
 from app.models.price_alert import PriceAlert
+from app.services.flugsuche import Buchungslink, FlugsucheUnavailable
 from app.services.price_stats import MINDEST_DATENPUNKTE
 from app.services.pruflauf import pruefe_alarm
 from app.services.users import get_or_create_user
@@ -347,3 +349,101 @@ async def test_fremder_verlauf_ergibt_404(
     antwort = await client.get(f"/alerts/{fremder_alarm.id}/verlauf", headers=auth(nutzer))
 
     assert antwort.status_code == 404
+
+
+# --- Buchungslink (auf Klick) -------------------------------------------------
+
+
+class BuchungsquelleAttrappe:
+    """Zählt die Abrufe — der zweite Klick darf keine Anfrage mehr kosten."""
+
+    def __init__(self, fehler: Exception | None = None) -> None:
+        self.abrufe: list[str] = []
+        self._fehler = fehler
+
+    async def buchungslink(self, anbieter_id: str) -> Buchungslink | None:
+        self.abrufe.append(anbieter_id)
+        if self._fehler is not None:
+            raise self._fehler
+        return Buchungslink(url="https://www.lufthansa.com/deeplink", anbieter="Lufthansa")
+
+
+async def lege_angebot_an(
+    session: AsyncSession, alarm: PriceAlert, rohdaten: dict[str, object]
+) -> None:
+    angebot = baue_angebot(preis_cents=17000).model_copy(update={"rohdaten": rohdaten})
+    await pruefe_alarm(session, alarm, FlugsucheAttrappe([angebot]), JETZT)
+
+
+async def erstes_angebot(client: AsyncClient, alarm: PriceAlert, nutzer: uuid.UUID) -> str:
+    liste = (await client.get(f"/alerts/{alarm.id}/offers", headers=auth(nutzer))).json()
+    return str(liste[0]["id"])
+
+
+def mit_quelle(quelle: BuchungsquelleAttrappe) -> None:
+    app.dependency_overrides[hole_buchungsquelle] = lambda: quelle
+
+
+async def test_buchungslink_wird_geholt_und_gespeichert(
+    client: AsyncClient, db_session: AsyncSession, alarm: PriceAlert, nutzer: uuid.UUID
+):
+    await lege_angebot_an(db_session, alarm, {"ignav_id": "abc123"})
+    angebot_id = await erstes_angebot(client, alarm, nutzer)
+    quelle = BuchungsquelleAttrappe()
+    mit_quelle(quelle)
+
+    erste = await client.post(f"/offers/{angebot_id}/buchungslink", headers=auth(nutzer))
+    zweite = await client.post(f"/offers/{angebot_id}/buchungslink", headers=auth(nutzer))
+
+    assert erste.status_code == 200
+    assert erste.json() == {"url": "https://www.lufthansa.com/deeplink", "anbieter": "Lufthansa"}
+    assert zweite.json()["url"] == "https://www.lufthansa.com/deeplink"
+    assert quelle.abrufe == ["abc123"]  # nur einmal gefragt, dann aus der DB
+    angebot = (await client.get(f"/offers/{angebot_id}", headers=auth(nutzer))).json()
+    assert angebot["booking_url"] == "https://www.lufthansa.com/deeplink"
+
+
+async def test_buchungslink_fuer_fremdes_angebot_ergibt_404(
+    client: AsyncClient, db_session: AsyncSession, nutzer: uuid.UUID
+):
+    fremder = await get_or_create_user(db_session, uuid.uuid4(), f"{uuid.uuid4()}@beispiel.de")
+    fremder_alarm = await lege_alarm_an(db_session, fremder.id)
+    await lege_angebot_an(db_session, fremder_alarm, {"ignav_id": "fremd"})
+    fremdes = await erstes_angebot(client, fremder_alarm, fremder.id)
+    quelle = BuchungsquelleAttrappe()
+    mit_quelle(quelle)
+
+    antwort = await client.post(f"/offers/{fremdes}/buchungslink", headers=auth(nutzer))
+
+    assert antwort.status_code == 404
+    assert quelle.abrufe == []  # kein Abruf auf fremde Rechnung
+
+
+async def test_ohne_anbieter_kennung_gibt_es_keinen_link(
+    client: AsyncClient, db_session: AsyncSession, alarm: PriceAlert, nutzer: uuid.UUID
+):
+    await lege_angebot_an(db_session, alarm, {"id": "1"})
+    angebot_id = await erstes_angebot(client, alarm, nutzer)
+    mit_quelle(BuchungsquelleAttrappe())
+
+    antwort = await client.post(f"/offers/{angebot_id}/buchungslink", headers=auth(nutzer))
+
+    assert antwort.status_code == 409
+    assert "nicht mehr verfügbar" in antwort.json()["detail"]
+
+
+async def test_ausfall_beim_anbieter_ergibt_verstaendliche_meldung(
+    client: AsyncClient, db_session: AsyncSession, alarm: PriceAlert, nutzer: uuid.UUID
+):
+    await lege_angebot_an(db_session, alarm, {"ignav_id": "abc123"})
+    angebot_id = await erstes_angebot(client, alarm, nutzer)
+    mit_quelle(BuchungsquelleAttrappe(fehler=FlugsucheUnavailable("weg")))
+
+    antwort = await client.post(f"/offers/{angebot_id}/buchungslink", headers=auth(nutzer))
+
+    assert antwort.status_code == 503
+    assert "gleich noch einmal" in antwort.json()["detail"]
+
+
+async def test_buchungslink_ohne_anmeldung_401(client: AsyncClient):
+    assert (await client.post(f"/offers/{uuid.uuid4()}/buchungslink")).status_code == 401

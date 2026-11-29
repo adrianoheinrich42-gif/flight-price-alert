@@ -302,7 +302,7 @@ async def test_falscher_schluessel_endet_in_nicht_verfuegbar():
         )
 
     auswerter = ClaudeAuswerter(
-        Settings(anthropic_api_key="sk-ant-attrappe", anthropic_max_retries=0),
+        Settings(_env_file=None, anthropic_api_key="sk-ant-attrappe", anthropic_max_retries=0),
         http_client=httpx.AsyncClient(transport=httpx.MockTransport(antworte_401)),
     )
 
@@ -343,7 +343,7 @@ async def test_client_bindet_die_antwort_an_das_schema():
         )
 
     auswerter = ClaudeAuswerter(
-        Settings(anthropic_api_key="sk-ant-attrappe", anthropic_max_retries=0),
+        Settings(_env_file=None, anthropic_api_key="sk-ant-attrappe", anthropic_max_retries=0),
         http_client=httpx.AsyncClient(transport=httpx.MockTransport(antworte)),
     )
 

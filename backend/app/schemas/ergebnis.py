@@ -107,6 +107,17 @@ class FlightOfferResponse(BaseModel):
         )
 
 
+class BuchungslinkResponse(BaseModel):
+    """Antwort von `POST /offers/{id}/buchungslink`.
+
+    `anbieter` ist leer, wenn der Link schon gespeichert war — den Namen
+    merken wir uns nicht, er ist nur beim ersten Abruf zur Hand.
+    """
+
+    url: str
+    anbieter: str
+
+
 class PreisbewertungResponse(BaseModel):
     """Die Einordnung aus M7 — endlich sichtbar.
 

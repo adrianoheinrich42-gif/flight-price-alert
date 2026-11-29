@@ -173,6 +173,9 @@ export async function demoAntwort(methode, pfad, daten) {
     VERLAUF[neu.id] = VERLAUF["00000000-0000-4000-8000-000000000003"];
     return neu;
   }
+  if (pfad.endsWith("/buchungslink")) {
+    return { url: "https://www.google.com/travel/flights", anbieter: "Google Flights (Demo)" };
+  }
   if (pfad.endsWith("/offers")) return ANGEBOTE[id] ?? [];
   if (pfad.endsWith("/verlauf")) return VERLAUF[id] ?? VERLAUF["00000000-0000-4000-8000-000000000003"];
   if (methode === "PATCH") {

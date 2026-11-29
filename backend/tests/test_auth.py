@@ -40,7 +40,9 @@ def make_settings(**overrides: object) -> Settings:
         "supabase_url": TEST_ISSUER_URL,
     }
     values.update(overrides)
-    return Settings(**values)  # type: ignore[arg-type]
+    # `_env_file=None`: sonst läse jeder Test die echte backend/.env mit, und
+    # ein dort eingetragener Schlüssel änderte das Testergebnis.
+    return Settings(_env_file=None, **values)  # type: ignore[arg-type,call-arg]
 
 
 def make_token(
