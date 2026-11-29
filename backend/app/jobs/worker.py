@@ -23,9 +23,10 @@ from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from app.config import Settings, get_settings
 from app.core.logging import richte_logging_ein
 from app.db import SessionFactory, engine
-from app.services.amadeus import AmadeusClient, Flugsuche
 from app.services.aufraeumen import loesche_alte_daten
 from app.services.claude import ClaudeTexter, Texter
+from app.services.flugsuche import Flugsuche
+from app.services.ignav import IgnavClient
 from app.services.pruflauf import LaufBericht, pruefe_faellige_alarme
 from app.services.push import PushVersand, WebPushVersand
 
@@ -113,7 +114,7 @@ def erstelle_scheduler(
 
     * `max_instances=1` — dauert ein Lauf länger als der Takt, wird der
       nächste **nicht** parallel gestartet. Sonst würden sich bei einer
-      langsamen Amadeus-Antwort die Läufe überlagern und dieselben Alarme
+      langsamen Ignav-Antwort die Läufe überlagern und dieselben Alarme
       doppelt abfragen.
     * `coalesce=True` — hat der Prozess mehrere Takte verschlafen (Neustart,
       Deployment), wird **einmal** nachgeholt statt fünfmal hintereinander.
@@ -149,7 +150,7 @@ async def main() -> None:
         settings.pruflauf_max_alarme_pro_lauf,
     )
 
-    client = AmadeusClient(settings)
+    client = IgnavClient(settings)
 
     # Ohne VAPID-Schlüsselpaar läuft der Worker weiter, es geht nur nichts
     # raus. Das ist Absicht: Die Kernfunktion (suchen, aufzeichnen, bewerten)

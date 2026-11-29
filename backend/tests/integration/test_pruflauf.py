@@ -18,7 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.flight_observation import FlightObservation
 from app.models.flight_offer import FlightOffer
 from app.models.price_alert import PriceAlert
-from app.services.amadeus import AmadeusError, AmadeusRateLimited
+from app.services.flugsuche import FlugsucheError, FlugsucheRateLimited
 from app.services.pruflauf import (
     finde_faellige_alarme,
     pruefe_alarm,
@@ -187,23 +187,26 @@ async def test_lauf_schreibt_beobachtung_und_angebote(
 
     ergebnis = await pruefe_alarm(db_session, alert, suche, JETZT)
 
-    # Die Fixture hat drei Angebote; eines davon hat zwei Umstiege und wird
-    # schon von der Suche herausgefiltert (max_stops=1).
-    assert ergebnis.angebote_gefunden == 2
-    assert ergebnis.angebote_gespeichert == 2
+    # Die echte Fixture: 169 Verbindungen, davon 42 mit Bus (schon bei der
+    # Normalisierung aussortiert) → 127 Flüge, alle mit höchstens 1 Umstieg.
+    # Unter dem Limit von 250 € liegen davon 63; der günstigste kostet 128 €.
+    assert ergebnis.angebote_gefunden == 127
+    assert ergebnis.angebote_gespeichert == 63
     assert ergebnis.search_ok is True
-    assert ergebnis.min_preis_cents == 18950
+    assert ergebnis.min_preis_cents == 12800
 
     beobachtet = await beobachtungen(db_session, alert.id)
     assert len(beobachtet) == 1
-    assert beobachtet[0].min_price_cents == 18950
-    assert beobachtet[0].offers_found == 2
+    assert beobachtet[0].min_price_cents == 12800
+    assert beobachtet[0].offers_found == 127
     assert beobachtet[0].search_ok is True
     assert beobachtet[0].origin == "MUC"
     assert beobachtet[0].departure_month == "2026-09"
 
     gespeichert = await angebote(db_session, alert.id)
-    assert [a.total_price_cents for a in gespeichert] == [18950, 24990]
+    preise = sorted(a.total_price_cents for a in gespeichert)
+    assert preise[0] == 12800
+    assert max(preise) <= 25000  # nichts über dem Limit gespeichert
     # Alle Angebote verweisen auf den Lauf, aus dem sie stammen.
     assert all(a.flight_observation_id == beobachtet[0].id for a in gespeichert)
 
@@ -336,7 +339,7 @@ async def test_erschoepftes_kontingent_ist_kein_endgueltiger_fehler(
     db_session: AsyncSession, nutzer_id: uuid.UUID
 ):
     alert = await lege_alarm_an(db_session, nutzer_id)
-    suche = FlugsucheAttrappe(fehler=AmadeusRateLimited("Kontingent erschöpft."))
+    suche = FlugsucheAttrappe(fehler=FlugsucheRateLimited("Kontingent erschöpft."))
 
     ergebnis = await pruefe_alarm(db_session, alert, suche, JETZT)
 
@@ -350,7 +353,7 @@ async def test_gescheiterte_suche_wird_aus_der_statistik_herausgehalten(
 ):
     """Sonst würde ein API-Ausfall den Median verfälschen."""
     alert = await lege_alarm_an(db_session, nutzer_id)
-    suche = FlugsucheAttrappe(fehler=AmadeusError("kaputt"))
+    suche = FlugsucheAttrappe(fehler=FlugsucheError("kaputt"))
 
     ergebnis = await pruefe_alarm(db_session, alert, suche, JETZT)
 
@@ -365,7 +368,7 @@ async def test_last_checked_at_wird_auch_nach_einem_fehler_gesetzt(
 ):
     """Sonst bliebe der Alarm fällig und der Worker hämmerte im Minutentakt."""
     alert = await lege_alarm_an(db_session, nutzer_id)
-    suche = FlugsucheAttrappe(fehler=AmadeusRateLimited("Kontingent erschöpft."))
+    suche = FlugsucheAttrappe(fehler=FlugsucheRateLimited("Kontingent erschöpft."))
 
     await pruefe_alarm(db_session, alert, suche, JETZT)
 

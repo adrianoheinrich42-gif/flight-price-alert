@@ -23,8 +23,8 @@ Built as a learning and portfolio project during my studies in AI for Business.
 |---|---|
 | Backend, database, auth, alerts, worker, statistics, push, Claude texts | Done, covered by tests |
 | Web client (login, alerts, detail view, push) | Done, browser-tested |
-| Live flight prices | **Not working right now.** The app used the Amadeus Self-Service API, which Amadeus shut down on 17 July 2026. The flight source sits behind one interface (`Flugsuche`), so a new provider means one new client class. [Ignav](https://ignav.com) is the planned replacement. |
-| Deployment | Open. Needs Supabase, a flight API key, an Anthropic key and VAPID keys. |
+| Live flight prices | Working via [Ignav](https://ignav.com). The app first used the Amadeus Self-Service API, which Amadeus shut down on 17 July 2026. The flight source sits behind one interface (`Flugsuche`), so switching providers meant one new client class and a one-line change in the worker. |
+| Deployment | Open. Needs Supabase, an Anthropic key and VAPID keys. |
 
 You can still see the whole client working: the **demo mode** answers every
 backend call in the browser with sample data (see Quick start).
@@ -50,7 +50,7 @@ flowchart LR
     U -->|login only| SB[Supabase Auth]
     API --> DB[(PostgreSQL)]
     W[Worker<br/>APScheduler] --> DB
-    W -->|Flugsuche interface| FS[Flight price API<br/>Amadeus → Ignav]
+    W -->|Flugsuche interface| FS[Ignav<br/>flight price API]
     W -->|Texter interface| C[Claude API]
     W -->|PushVersand interface| P[Web Push / VAPID]
     P --> U
@@ -102,6 +102,12 @@ uv run uvicorn app.main:app --reload    # API on :8000, docs on /docs
 uv run python -m app.jobs.worker         # worker, second terminal
 ```
 
+One real price search (needs `IGNAV_API_KEY` in `backend/.env`):
+
+```bash
+uv run python -m scripts.flugsuche MUC BCN 2027-03-12 --rueckflug 2027-03-19
+```
+
 `make help` lists all shortcuts.
 
 ## Tests
@@ -112,7 +118,7 @@ uv run pytest -q
 uv run ruff check . && uv run mypy app
 ```
 
-394 tests in total. Without a database: 247 passed, 147 skipped. With PostgreSQL, the last full run passed all 394.
+387 tests, all passing against PostgreSQL 16. Without a database, the 147 integration tests skip themselves.
 
 Integration tests run against a real PostgreSQL and skip themselves when no
 database is reachable. No test calls an external API.
@@ -126,7 +132,7 @@ database is reachable. No test calls an external API.
 | M2 | Auth chain with Supabase JWT | ✅ |
 | M3 | CRUD for price alerts | ✅ |
 | M4 | Web client with login and alert management | ✅ |
-| M5 | Flight search client (Amadeus) | ✅, provider shut down |
+| M5 | Flight search client (Amadeus, replaced by Ignav) | ✅ |
 | M6 | Worker connects alerts and flight search | ✅ |
 | M7 | Price statistics rate offers | ✅ |
 | M8 | Push notifications via Web Push | ✅ |
@@ -134,7 +140,7 @@ database is reachable. No test calls an external API.
 | M10 | Claude writes notification texts | ✅ |
 | M11 | Free text fills in the alert form | ✅ |
 | M12 | Hardening (rate limit, logging, cleanup) ✅ · deployment open | 🟡 |
-| Next | Replace Amadeus with Ignav | ⬜ |
+| Next | Deployment | ⬜ |
 
 Planning documents are in German: [`docs/PROJEKTPLAN.md`](docs/PROJEKTPLAN.md)
 (architecture, data model, risks) and

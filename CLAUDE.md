@@ -17,7 +17,7 @@ anfängerfreundlich erklären, in kleinen Schritten arbeiten.
 1. **Client ist dumm.** Zeigt Daten an, schickt Formulare. Jede Bewertung
    („gutes Angebot?") passiert im Backend. Der Client kennt nur *eine* URL: das
    eigene Backend.
-2. **Kein Schlüssel im Client.** Amadeus-, Anthropic-, VAPID-Schlüssel liegen
+2. **Kein Schlüssel im Client.** Ignav-, Anthropic-, VAPID-Schlüssel liegen
    ausschließlich in Backend-Umgebungsvariablen. Nie ins Repo (`.env` ist
    gitignored).
 3. **Claude entscheidet nicht, Claude formuliert.** Preisbewertung ist
@@ -33,7 +33,8 @@ anfängerfreundlich erklären, in kleinen Schritten arbeiten.
 - **Client:** **Web-App / PWA** — reines HTML/CSS/JS, **kein Framework**, **kein
   Node**. Ausgeliefert mit `python -m http.server`. (Früher iOS/Swift geplant —
   umgestellt, siehe `docs/PLATTFORM-WEB.md`.)
-- **Flugdaten:** Amadeus Flight Offers Search (ab M5).
+- **Flugdaten:** Ignav Flight API (`services/ignav.py`). Bis Nov. 2026
+  Amadeus — abgeschaltet, siehe „Wichtige Entscheidungen".
 - **Push:** Web-Push / VAPID mit `pywebpush` (ab M8). Kein Apple-Konto nötig.
 - **KI:** Claude API, Modell **`claude-haiku-4-5`**, mit Structured Output
   (Pydantic-Schema). Prompt-Caching lohnt bei Haiku erst ab 4096 Token Prefix —
@@ -44,10 +45,10 @@ anfängerfreundlich erklären, in kleinen Schritten arbeiten.
 
 Zwei Prozesse, eine DB:
 - **API** (`app.main:app`) — beantwortet Client-Anfragen, muss schnell sein.
-- **Worker** (`app/jobs/`, ab M6) — langsame externe Calls (Amadeus, Push) im
+- **Worker** (`app/jobs/`, ab M6) — langsame externe Calls (Ignav, Push) im
   Zeittakt. Getrennt, damit ein Prüflauf die API nicht blockiert.
 
-Ablauf: Alarm anlegen → Worker prüft fällige Alarme regelmäßig bei Amadeus →
+Ablauf: Alarm anlegen → Worker prüft fällige Alarme regelmäßig bei Ignav →
 jeder Lauf schreibt eine `flight_observation` (auch ohne Treffer) → passendes,
 noch nicht gemeldetes Angebot → Push. Vollständig in `docs/PROJEKTPLAN.md` §4.
 
@@ -69,7 +70,8 @@ backend/app/
   models/            6 SQLAlchemy-Tabellen (+ mixins.py, __init__ importiert alle)
   schemas/           price_alert.py (API-Ein/Ausgabe), flight_offer.py (intern),
                      ergebnis.py (M9), nlp.py (M11: Entwurf)
-  services/          users.py, price_alerts.py, amadeus.py (Client + Normalisierung),
+  services/          users.py, price_alerts.py, flugsuche.py (Protokoll, Suchanfrage,
+                     Fehlertypen — anbieterneutral), ignav.py (Client + Normalisierung),
                      pruflauf.py (M6: reine Funktionen + Orchestrierung),
                      price_stats.py (M7: Median/Abweichung + Vergleichsabfrage),
                      push.py (M8: Textbaukasten, Bremsen, Web-Push-Versand),
@@ -79,9 +81,9 @@ backend/app/
                      aufraeumen.py (M12: alte Beobachtungen/Meldungen löschen)
   jobs/worker.py     M6: APScheduler-Prozess (Prüflauf + ab M12 Aufräumen)
   alembic/           env.py (async, URL aus config), versions/ (3 Migrationen)
-backend/scripts/     amadeus_suche.py — Handsuche, vapid_schluessel.py (M8)
-backend/tests/       *.py ohne DB/Netz, integration/ mit DB, fixtures/ gespeicherte
-                     Amadeus-Antwort (Herkunft: fixtures/README.md lesen!),
+backend/scripts/     flugsuche.py — Handsuche bei Ignav, vapid_schluessel.py (M8)
+backend/tests/       *.py ohne DB/Netz, integration/ mit DB, fixtures/ echte
+                     Ignav-Antwort (Herkunft: fixtures/README.md),
                      attrappen.py (Doppelgänger der Flugsuche + Baukästen)
 web/                 Frontend (M4): index.html, app.js (Ansichten), api.js (nur
                      hier fetch aufs Backend), auth.js (Supabase-Anmeldung),
@@ -91,7 +93,7 @@ web/                 Frontend (M4): index.html, app.js (Ansichten), api.js (nur
 backend/Dockerfile   ein Bild, zwei Dienste: API (Standard-CMD) und Worker
                      (Befehl überschreiben). Enthält alembic/ fürs Migrieren.
 anleitungen/         Word-Anleitungen für alles, was nur der Nutzer tun kann
-                     (Supabase, Amadeus, Anthropic, VAPID, Deployment, iPhone)
+                     (Supabase, Amadeus [veraltet → Ignav], Anthropic, VAPID, Deployment, iPhone)
 docs/SUPABASE-EINRICHTEN.md  Anleitung ohne Vorwissen (Nutzer-Aktion)
 docs/PROJEKTPLAN.md  Referenz: Architektur, Datenmodell, Meilensteine, Risiken
 docs/PLATTFORM-WEB.md  iOS→Web-Wechsel + alle Deltas zum Projektplan
@@ -154,7 +156,7 @@ Statistik), `flight_offers` (konkrete Angebote), `device_tokens` (Push-Ziel),
   Begründung in `docs/PLATTFORM-WEB.md`.
 - **Der Supabase-`anon`-Schlüssel darf in `web/config.js` stehen.** Er ist
   dafür gemacht, öffentlich zu sein, und erlaubt allein nur einen
-  Anmeldeversuch — anders als Amadeus-/Anthropic-/VAPID-Schlüssel, die
+  Anmeldeversuch — anders als Ignav-/Anthropic-/VAPID-Schlüssel, die
   Leitplanke 2 meint. Der `service_role`-Schlüssel gehört **nie** dorthin.
 - **APScheduler (ab M6), 1 Worker-Instanz:** einfach, kein Redis. Grenze: zwei
   Instanzen = doppelte Läufe → dann externer Cron + `FOR UPDATE SKIP LOCKED`.
@@ -178,11 +180,23 @@ Statistik), `flight_offers` (konkrete Angebote), `device_tokens` (Push-Ziel),
   und trotzdem nicht zum Rest passen.
 - **Alarm-Limit mit `SELECT … FOR UPDATE`** auf die Nutzer-Zeile: sonst
   könnten zwei gleichzeitige Requests das Kontingent überschreiten.
-- **Amadeus-Client und Normalisierung sind getrennt** (`services/amadeus.py`):
-  oben HTTP + Token, unten reine Funktionen. Nur so ist die Übersetzung gegen
+- **Ignav statt Amadeus (Nov. 2026).** Amadeus hat seine Self-Service-APIs
+  am 17.07.2026 abgeschaltet; M5 war gegen eine API gebaut, die es nicht mehr
+  gibt, und die Fixture war nie echt. Verglichen: Ignav, SerpApi (Google
+  Flights), Duffel. Ignav gewonnen, weil es Preis-Alarme ausdrücklich als
+  Anwendungsfall nennt, Hin- und Rückflug in **einer** Anfrage liefert,
+  `max_stops` serverseitig filtert und günstig ist (1.000 Anfragen gratis,
+  dann 2 $/1.000). SerpApi: Rückflug braucht zweite Anfrage, Scraping von
+  Google ist rechtlich grau. Duffel: für Buchungen gebaut, Suchen ohne
+  Buchung kosten. Der Amadeus-Code ist gelöscht (Historie bis `e7a402b`).
+- **Anbieterneutrale Schnittstelle** (`services/flugsuche.py`): `Suchanfrage`,
+  Protokoll `Flugsuche`, Fehlertypen `Flugsuche*`. Prüflauf, Worker und Tests
+  kennen nur diese Datei — der Wechsel hat sie nicht berührt.
+- **Ignav-Client und Normalisierung sind getrennt** (`services/ignav.py`):
+  oben reine Funktionen, unten HTTP (ein Schlüssel im Kopf `X-Api-Key`). Nur so ist die Übersetzung gegen
   eine gespeicherte Antwort testbar. **Kein Test geht je ins Netz**
   (`httpx.MockTransport`).
-- **Amadeus-Zeiten sind lokale Flughafenzeiten ohne Offset** und werden genau
+- **Abflugzeiten sind lokale Flughafenzeiten ohne Offset** und werden genau
   so weitergereicht, statt eine Zeitzone zu erfinden. Für echte Zeitpunkte
   gibt es `dauer_minuten`.
 - **Ortszeit wird als UTC gespeichert, nicht umgerechnet** (`ortszeit_als_utc`
@@ -207,11 +221,11 @@ Statistik), `flight_offers` (konkrete Angebote), `device_tokens` (Push-Ziel),
 - **Kein `FOR UPDATE SKIP LOCKED` in `finde_faellige_alarme`** — es läuft
   genau eine Worker-Instanz (siehe APScheduler-Entscheidung oben). Kämen zwei
   dazu, gehört die Sperre in genau diese eine Abfrage.
-- **Amadeus bekommt das Preislimit des Nutzers NICHT mit** (kein `maxPrice`).
+- **Der Anbieter bekommt das Preislimit des Nutzers NICHT mit** (kein `max_price`).
   Sonst lieferte die API an teuren Tagen nichts, die Beobachtung bekäme
   `min_price_cents = NULL`, und der Median in M7 sähe nur die guten Tage.
   Gefiltert wird ausschließlich lokal in `_angebot_als_zeile()`. Kostet keine
-  zusätzliche Anfrage — Amadeus sortiert nach Preis, `max_ergebnisse`
+  zusätzliche Anfrage — der Client sortiert nach Preis, `max_ergebnisse`
   schneidet also die teuersten ab.
 - **Median statt Durchschnitt** (`price_stats.py`): Ein einzelner
   Business-Class-Tarif zöge den Durchschnitt um Hunderte Euro hoch. Nur der
@@ -330,10 +344,14 @@ Statistik), `flight_offers` (konkrete Angebote), `device_tokens` (Push-Ziel),
   lesen. Im Browsertest aufgefallen.
 - **Aufräumen ist ein eigener Job**, nicht ein Anhängsel am Prüflauf: Der eine
   läuft alle 5 Minuten, der andere einmal am Tag.
-- **Zwei Eigenheiten der Amadeus-API:** `maxPrice` nimmt nur ganze
-  Währungseinheiten (wir runden **ab**, nie über das Nutzerlimit), und es gibt
-  keinen „max. N Umstiege"-Parameter — nur `nonStop`. Der Rest wird nach dem
-  Abruf gefiltert.
+- **Eigenheiten der Ignav-API:** (1) Sie liefert auch **Busverbindungen**
+  (in der ersten echten Antwort 42 von 169, das günstigste „Angebot" war
+  Flixbus) — `ist_bodenverkehr()` sortiert alles mit Bus/Zug aus.
+  (2) `max_price` nur ganze Währungseinheiten (abrunden). (3) Die Währung
+  hängt am `market` (`DE` = Euro); Angebote in fremder Währung werden
+  verworfen. (4) HTTP 402 = Gratiskontingent aufgebraucht — kein „später
+  nochmal", sondern Zahlungsmethode nötig. Ignav liefert zusätzlich UTC und
+  Zeitzone pro Segment; bewusst noch nicht genutzt (siehe Ortszeit-Punkt).
 
 ## Befehle
 
@@ -355,7 +373,7 @@ uv run python -m app.jobs.worker     # Worker (Prüflauf im Takt), make worker
 uv run pytest -q                     # Tests
 uv run ruff format . && uv run ruff check . && uv run mypy app
 uv run alembic revision --autogenerate -m "..."   # neue Migration
-uv run python -m scripts.amadeus_suche MUC BCN 2026-09-06   # Handsuche (make suche)
+uv run python -m scripts.flugsuche MUC BCN 2027-03-12 --rueckflug 2027-03-19   # echte Suche, kostet 1 Anfrage (make suche)
 ```
 Frontend (aus `web/`): `python -m http.server 3000` → http://localhost:3000
 DB: `docker compose up -d db`. Kürzel im **Makefile** (`make help`).

@@ -257,13 +257,15 @@ async def test_verlauf_fasst_je_tag_zusammen(
     Ohne die Zusammenfassung wären es bei 6-Stunden-Takt 540 Punkte in 90
     Tagen, und die Kurve zeigte vor allem Rauschen.
     """
-    tag = datetime(2026, 8, 5, tzinfo=UTC)
+    # Relativ zu heute: Ein festes Datum fällt irgendwann aus dem Zeitfenster
+    # des Verlaufs, und der Test wird rot, ohne dass sich Code geändert hat.
+    tag = (datetime.now(UTC) - timedelta(days=2)).replace(hour=0, minute=0, second=0, microsecond=0)
     for stunde, preis in ((6, 22000), (12, 19000), (18, 21000)):
         await lege_beobachtung_an(db_session, alarm, preis, tag.replace(hour=stunde))
 
     verlauf = (await client.get(f"/alerts/{alarm.id}/verlauf", headers=auth(nutzer))).json()
 
-    assert verlauf["punkte"] == [{"tag": "2026-08-05", "min_price_cents": 19000}]
+    assert verlauf["punkte"] == [{"tag": tag.date().isoformat(), "min_price_cents": 19000}]
 
 
 async def test_verlauf_ist_zeitlich_sortiert(

@@ -1,7 +1,14 @@
 # HANDOFF.md — Arbeitsstand
 
-**Stand:** 2026-08-08 · Branch `claude/project-handoff-continuation-9lcu5l` ·
-Arbeitsverzeichnis **sauber**, alles committet und **gepusht**.
+**Stand:** 2026-11-29 · Branch **`main`** (lokal) · Arbeitsverzeichnis sauber,
+alles **committet, aber NICHT gepusht** — Wunsch des Nutzers: bis die App
+fertig ist und läuft, kommt nichts Neues auf GitHub. Nicht ungefragt pushen.
+
+Projektordner (Windows): `C:\Users\adria\OneDrive\Dokumente\Flugalarm-Github-Project`.
+Auf GitHub (`adrianoheinrich42-gif/Adriano`, öffentlich) liegt `main` mit Stand
+`e7a402b` (Demo-Modus + englische README); Standard-Branch dort ist noch
+`claude/flight-price-alert-app-8sh4sy`, alte `claude/…`-Branches noch nicht
+gelöscht — beides bewusst offen gelassen.
 
 Reihenfolge beim Einsteigen: `CLAUDE.md` → diese Datei → `git log` /
 `git status`. `CLAUDE.md` enthält das Dauerwissen (Architektur, Regeln,
@@ -16,7 +23,7 @@ erledigt. **Offen ist nur noch das Deployment** — und das hängt an Konten, di
 nur der Nutzer anlegen kann.
 
 Was die App kann: anmelden · Alarm anlegen (per Formular **oder** in einem
-Satz beschrieben) · Worker prüft im Takt bei Amadeus · Preise werden
+Satz beschrieben) · Worker prüft im Takt bei **Ignav** · Preise werden
 statistisch eingeordnet · bei einem Treffer geht eine Push raus, von Claude
 formuliert · Tippen darauf öffnet die Detailansicht mit Einordnung,
 Preisverlauf und Flügen · Konto samt aller Daten löschbar.
@@ -39,7 +46,7 @@ gibt es eine eigene Schritt-für-Schritt-Anleitung im Ordner `anleitungen/`**
 | # | Was | Ohne das … | Anleitung |
 |---|---|---|---|
 | 1 | **Supabase-Projekt** | kann sich niemand anmelden | `01-Supabase-einrichten.docx` |
-| 2 | **Amadeus-Zugang** | findet der Worker keine Flüge | `02-Amadeus-Zugang.docx` |
+| 2 | ~~Amadeus-Zugang~~ → **Ignav-Schlüssel** | ✅ **erledigt** (29.11.2026), steht in `backend/.env` | `02-Amadeus-Zugang.docx` ist veraltet |
 | 3 | **Anthropic-Schlüssel** | schreibt der Baukasten statt Claude; Freitextfeld meldet „nicht verfügbar" | `03-Anthropic-Schluessel.docx` |
 | 4 | **VAPID-Schlüsselpaar** | geht keine Push raus (1 Befehl, 1 Sekunde) | `04-VAPID-Schluesselpaar.docx` |
 
@@ -56,7 +63,7 @@ Danach: `05-Deployment.docx` und `06-iPhone-Push-testen.docx`.
 | M2 | Auth-Kette | `core/security.py` (JWT HS256), `api/deps.py`, `GET /me` |
 | M3 | Alarm-CRUD | `services/price_alerts.py`, Alarm-Limit mit `FOR UPDATE` |
 | M4 | Web-Client | `auth.js`, `api.js`, `format.js`, `app.js` |
-| M5 | Amadeus | `services/amadeus.py`, `schemas/flight_offer.py`, Fixture |
+| M5 | Flugsuche (seit 29.11. Ignav statt Amadeus) | `services/flugsuche.py`, `services/ignav.py`, `schemas/flight_offer.py`, echte Fixture |
 | M6 | Prüflauf | `services/pruflauf.py`, `jobs/worker.py` (APScheduler) |
 | M7 | Statistik | `services/price_stats.py` — Median, Abweichung, „zu wenig Daten" |
 | M8 | Push | `services/push.py`, PWA (`manifest.json`, `sw.js`, `push.js`) |
@@ -73,7 +80,35 @@ Entscheidungen" — hier nicht wiederholt.
 
 ---
 
-## Zuletzt geändert (diese Session): M10, M11, M12a
+## Zuletzt geändert (Session 29.11.2026): Ignav statt Amadeus, Demo-Modus
+
+**Anlass:** Amadeus hat seine Self-Service-APIs am **17.07.2026 abgeschaltet**
+(neue Konten unmöglich, alle Keys deaktiviert). M5 lief gegen eine tote API,
+die Fixture war nie echt. Anbieter verglichen (Ignav, SerpApi, Duffel) →
+**Ignav**; Begründung in `CLAUDE.md` („Ignav statt Amadeus").
+
+- **Neu `services/flugsuche.py`** — anbieterneutral: `Suchanfrage`,
+  Protokoll `Flugsuche`, Fehler `FlugsucheError` & Co. (vorher `Amadeus*`).
+- **Neu `services/ignav.py`** — reine Normalisierung + `IgnavClient`
+  (`POST /api/fares/round-trip|one-way`, Kopf `X-Api-Key`, `market=DE` → EUR).
+- **Busfilter:** Ignav liefert Flixbus-Verbindungen mit (42 von 169 in der
+  ersten echten Antwort, die günstigste war ein Bus). `ist_bodenverkehr()`.
+- **Entfernt:** `services/amadeus.py`, beide Amadeus-Testdateien, die
+  nachgebaute Fixture. Skript `scripts/amadeus_suche.py` → `scripts/flugsuche.py`.
+- **Echte Fixture** `tests/fixtures/ignav_round_trip_muc_bcn.json` (MUC⇄BCN,
+  12.–19.02.2027, 169 Angebote). Neue Tests: `test_ignav_normalisierung.py`,
+  `test_ignav_client.py`. M6-Abnahmetest auf echte Zahlen umgestellt.
+- **Zeitbombe behoben:** `test_verlauf_fasst_je_tag_zusammen` benutzte das
+  feste Datum 05.08.2026 und fiel seit November aus dem Verlaufsfenster.
+- **Frontend-Demo-Modus** (`web/demo.js`, `index.html?demo`): alle
+  Backend-Aufrufe mit Beispieldaten, kein Server nötig. Als privates
+  claude.ai-Artefakt veröffentlicht. Dabei behoben: Gepäck `null` wurde als
+  „ohne Gepäck" angezeigt; `?demo` ging beim Zurücksetzen des Ankers verloren.
+- **README auf Englisch** mit Screenshots (`docs/screenshots/`).
+
+**Ignav-Verbrauch bisher: 2 von 1.000 Gratis-Anfragen** (Fixture + Abnahme).
+
+## Session 08.08.2026: M10, M11, M12a
 
 **M10 — Claude formuliert die Benachrichtigungen** (`836091f`)
 Neu `services/claude.py` (Protokoll `Texter`, Structured Output,
@@ -96,9 +131,12 @@ nicht ins Bild — beides hätte beim ersten Deployment sofort geknallt.
 
 ## Verifizierter Zustand (real nachgeprüft, nicht behauptet)
 
-- **Tests:** mit DB **`394 passed`**, ohne DB **`247 passed, 147 skipped`**.
-  `ruff`, `mypy app` (strict), `alembic check` ohne Drift.
+- **Tests (29.11.2026, Windows, Python 3.12):** mit DB **`387 passed`**;
+  ohne DB überspringen sich die 147 Integrationstests. `ruff`, `mypy app`
+  (strict, 45 Dateien), `alembic upgrade head` + `alembic check` ohne Drift.
   **Das sind die Soll-Zahlen.**
+- **Echte Suche:** `python -m scripts.flugsuche MUC BCN 2027-03-12
+  --rueckflug 2027-03-19` → 148 € direkt mit Vueling, kein Bus in der Liste.
 - **Browsertests im echten Chromium** gegen das echte Backend, jeweils mit
   echter Datenbank und echt signiertem JWT; ersetzt war nur Supabase:
   M4 (11 Schritte) · M8 (12) · M9 (12) · M10 (9) · M11 (11) · M12a (12).
@@ -127,19 +165,39 @@ nicht ins Bild — beides hätte beim ersten Deployment sofort geknallt.
 - **Claude hat nie wirklich geantwortet.** Alle Tests laufen gegen Attrappen;
   ein `ANTHROPIC_API_KEY` liegt nicht vor. Geprüft ist die Verdrahtung und
   jeder Fehlerpfad, **offen ist die Qualität** — siehe unten.
-- **`booking_url` ist immer leer** — Amadeus liefert in der Suchantwort
-  keinen Buchungslink. Der Knopf „Zum Angebot" erscheint deshalb nie.
+- **`booking_url` ist immer leer.** Ignav hat dafür einen eigenen Endpunkt
+  (`/api/fares/booking-links` mit `ignav_id`), der eine zusätzliche Anfrage
+  kostet. Ignavs FAQ verlangt, angezeigte Preise mit einem Buchungslink zu
+  versehen — **vor dem Deployment nachrüsten**, dann nur für gemeldete Treffer.
+- **Ignav-Nutzungsbedingungen nicht gelesen** (Seite lädt nur per JS). Vor
+  dem Deployment prüfen, ob Speichern/Überwachen erlaubt ist (FAQ nennt
+  „price trackers and fare alerts" als Anwendungsfall).
+- **`include_checked_bag` am Alarm wird nicht an Ignav weitergegeben**
+  (Parameter `checked_bags` existiert). Preise sind also ohne Gepäck.
 - **Alarme lassen sich nicht bearbeiten** (nur anlegen, pausieren, löschen).
   Das Backend kann PATCH auf allen Feldern; es fehlt nur die Oberfläche.
 - **Nur ein Suchdatum pro Alarm** — der Datums-Fächer fehlt. Vorbereitet:
   `alarm_zu_suchanfragen()` gibt schon eine Liste zurück.
-- **Die Fixture ist nachgebaut, nicht mitgeschnitten.** Erste Aufgabe mit
-  Amadeus-Zugang: einmal echt suchen, Antwort nach `tests/fixtures/` schreiben.
 - **Rate Limiting zählt je Prozess** (siehe `core/ratelimit.py`), **Sentry ist
   nicht angebunden** (ohne DSN toter Code), **keine Offline-Fähigkeit**,
   **`GET /alerts` ohne Paginierung**, **die 90 Tage der Statistik sind fest**.
 
-### Stolperfallen dieser Umgebung
+### Stolperfallen auf dem Windows-Laptop des Nutzers
+
+- **Python 3.15 ist Systemstandard, aber `uv sync` scheitert damit**
+  (httptools/watchfiles ohne fertige Wheels). Immer Python 3.12:
+  `uv venv --python 3.12` vor `uv sync`. `uv` liegt unter
+  `%APPDATA%\Python\Python315\Scripts\uv.exe` (nicht im PATH).
+- **Kein Docker, kein Postgres installiert.** Für die DB-Tests reicht ein
+  Wegwerf-Postgres aus dem PyPI-Paket `pgserver` in einer eigenen venv:
+  `initdb -U flugalarm --auth=trust`, `pg_ctl … -o "-p 54329 -h 127.0.0.1"`,
+  `createdb flugalarm`, dann
+  `DATABASE_URL=postgresql+asyncpg://flugalarm@127.0.0.1:54329/flugalarm`.
+  (`pg_ctl -w start` kehrt unter Git-Bash nicht zurück — im Hintergrund starten.)
+- **Ohne erreichbare DB dauert `pytest` ~11 Minuten**, weil jeder
+  Integrationstest auf eine Zeitüberschreitung wartet. Mit DB ~1 Minute.
+
+### Stolperfallen der Cloud-Sandbox (frühere Sessions)
 
 - **Kein Docker-Daemon**, aber Postgres per apt vorhanden:
   `/usr/lib/postgresql/16/bin`, mit `initdb`/`pg_ctl` als User `postgres`
@@ -169,10 +227,12 @@ nicht ins Bild — beides hätte beim ersten Deployment sofort geknallt.
 
 ## Exakter Arbeitspunkt
 
-**Alles committet und gepusht, nichts halbfertig.** Letzter Commit `e836bcd`.
+**Alles committet (lokal auf `main`), nichts halbfertig, nichts gepusht.**
 
-Am Code ist bis zum Deployment nichts mehr zu tun. Die nächste Session
-beginnt erst sinnvoll, wenn mindestens Supabase und Amadeus eingerichtet sind.
+Echte Flugpreise funktionieren. Für einen echten Ende-zu-Ende-Lauf fehlen
+noch **Datenbank und Anmeldung**: lokal Postgres (siehe Stolperfallen) und ein
+Supabase-Projekt. Ziel des Nutzers: erst wenn die App wirklich läuft, kommt
+sie aufs GitHub-Portfolio.
 
 ---
 
@@ -180,13 +240,12 @@ beginnt erst sinnvoll, wenn mindestens Supabase und Amadeus eingerichtet sind.
 
 ### Sobald die Zugänge da sind (in dieser Reihenfolge)
 
-1. **Zugänge eintragen** und lokal einmal komplett durchspielen:
-   `cp .env.example .env`, Werte einsetzen, `make migrate`, `make dev`,
-   `make worker`, `make web`. Ein Alarm auf einer echten Strecke, dann im
-   Worker-Log nachsehen, ob Amadeus antwortet.
-2. **Echte Amadeus-Antwort als Fixture speichern**
-   (`make suche a="MUC BCN 2026-09-06"`) und `tests/fixtures/README.md`
-   aktualisieren. Die jetzige Fixture ist nachgebaut.
+1. **Supabase-Projekt anlegen** (Nutzer, `anleitungen/01-…`) und lokal einmal
+   komplett durchspielen: Postgres starten, `alembic upgrade head`, API,
+   Worker, `web/` ausliefern. Ein Alarm auf einer echten Strecke, dann im
+   Worker-Log nachsehen, ob Ignav antwortet. **Jeder Prüflauf kostet eine
+   Ignav-Anfrage** — Prüfintervall beim Testen nicht zu kurz wählen.
+2. **Buchungslink** über `/api/fares/booking-links` für gemeldete Treffer.
 3. **Claude-Qualität messen** — zwei Dinge, beide bisher ungeprüft:
    - *Texte (M10):* `SELECT title, body, text_quelle FROM notification_logs
      ORDER BY sent_at DESC LIMIT 5;` Steht dort dauerhaft `baukasten`, greift

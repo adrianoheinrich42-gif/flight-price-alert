@@ -4,7 +4,7 @@ Bis M7 fand die Anwendung gute Angebote, aber niemand erfuhr davon. Hier
 passiert der Rest: entscheiden, *ob* gemeldet wird, den Text bauen und die
 Nachricht rausschicken.
 
-Aufbau wie in `amadeus.py`, `pruflauf.py` und `price_stats.py` — zwei Hälften:
+Aufbau wie in `ignav.py`, `pruflauf.py` und `price_stats.py` — zwei Hälften:
 
 1. **Reine Funktionen** (oben): Dedupe-Schlüssel, Textbaukasten, die Frage
    „darf jetzt gemeldet werden?". Ohne Datenbank, ohne Netz, direkt testbar.

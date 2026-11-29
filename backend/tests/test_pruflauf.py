@@ -52,7 +52,7 @@ def test_suchanfrage_uebernimmt_strecke_und_bedingungen():
     assert anfrage.waehrung == "EUR"
 
 
-def test_preislimit_wird_nicht_an_amadeus_geschickt():
+def test_preislimit_wird_nicht_an_den_anbieter_geschickt():
     """Sonst wäre der Preisverlauf abgeschnitten und der Median zu niedrig.
 
     Mit `maxPrice` liefert Amadeus an teuren Tagen gar nichts — die

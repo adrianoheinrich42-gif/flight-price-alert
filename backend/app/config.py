@@ -46,16 +46,17 @@ class Settings(BaseSettings):
     # Supabase setzt für eingeloggte Nutzer immer `aud: "authenticated"`.
     supabase_jwt_audience: str = "authenticated"
 
-    # --- Amadeus (M5) ----------------------------------------------------
-    # Self-Service-Zugang von developers.amadeus.com. Die Test-Umgebung
-    # liefert echte Antwortstrukturen, aber nur einen Ausschnitt der Daten
-    # und veraltete Preise — zum Entwickeln reicht das.
-    amadeus_client_id: str = ""
-    amadeus_client_secret: str = ""
-    amadeus_base_url: str = "https://test.api.amadeus.com"
+    # --- Flugpreise: Ignav (ersetzt Amadeus, siehe CLAUDE.md) -------------
+    # Schlüssel von ignav.com (Dashboard). 1.000 Anfragen einmalig gratis.
+    ignav_api_key: str = ""
+    ignav_base_url: str = "https://ignav.com"
 
-    # Lieber früh abbrechen als den Prüflauf blockieren.
-    amadeus_timeout_seconds: float = 15.0
+    # Bestimmt die Währung der Preise: "DE" liefert Euro.
+    ignav_market: str = "DE"
+
+    # Eine echte Suche dauerte rund 5 s. Lieber abbrechen als den Prüflauf
+    # blockieren.
+    ignav_timeout_seconds: float = 30.0
 
     # --- Prüflauf / Worker (M6) ------------------------------------------
     # Wie oft der Worker **nachsieht**, welche Alarme fällig sind. Nicht zu
@@ -64,7 +65,7 @@ class Settings(BaseSettings):
     # nur eine schlanke SQL-Abfrage, darum darf der Takt kurz sein.
     pruflauf_intervall_minuten: int = 5
 
-    # Obergrenze pro Durchgang. Schützt das knappe Amadeus-Kontingent, wenn
+    # Obergrenze pro Durchgang. Schützt das Ignav-Kontingent (kostet Geld), wenn
     # nach einem längeren Ausfall alle Alarme gleichzeitig fällig sind.
     pruflauf_max_alarme_pro_lauf: int = 20
 

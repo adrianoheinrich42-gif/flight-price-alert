@@ -4,14 +4,14 @@ Bis M5 gab es zwei Hälften, die sich nicht kannten: Der Nutzer konnte Alarme
 anlegen (M3), und das Backend konnte bei Amadeus suchen (M5). Niemand hat die
 Suche aber je aufgerufen. Genau das passiert hier.
 
-Aufbau wie in `services/amadeus.py` — zwei klar getrennte Hälften:
+Aufbau wie in `services/ignav.py` — zwei klar getrennte Hälften:
 
 1. **Reine Funktionen** (oben): Alarm → Suchanfragen, `offer_hash`,
    Fälligkeit, Zeitumrechnung. Keine Datenbank, kein Netz, direkt testbar.
 2. **Die Orchestrierung** (unten): fällige Alarme holen, suchen lassen,
    Beobachtung und Angebote schreiben, `last_checked_at` setzen.
 
-Die Suche kommt als Protokoll `Flugsuche` herein, nicht als `AmadeusClient`.
+Die Suche kommt als Protokoll `Flugsuche` herein, nicht als `IgnavClient`.
 Deshalb kann der Test eine Attrappe einsetzen und **kein Test geht ins Netz**.
 """
 
@@ -31,14 +31,14 @@ from app.models.flight_observation import FlightObservation
 from app.models.flight_offer import FlightOffer
 from app.models.price_alert import PriceAlert
 from app.schemas.flight_offer import Flugangebot, Teilstrecke
-from app.services.amadeus import (
-    AmadeusError,
-    AmadeusRateLimited,
-    AmadeusUnavailable,
+from app.services.claude import Texter
+from app.services.flugsuche import (
     Flugsuche,
+    FlugsucheError,
+    FlugsucheRateLimited,
+    FlugsucheUnavailable,
     Suchanfrage,
 )
-from app.services.claude import Texter
 from app.services.price_stats import Preisbewertung, bewerte_preis, hole_vergleichspreise
 from app.services.push import MeldeErgebnis, PushVersand, melde_treffer
 
@@ -55,7 +55,7 @@ def alarm_zu_suchanfragen(alert: PriceAlert) -> list[Suchanfrage]:
 
     **Gibt bewusst eine Liste zurück, obwohl vorerst genau ein Eintrag
     darin steht.** Der Alarm nennt einen *Zeitraum* („irgendwann zwischen dem
-    1. und dem 20. Oktober"), die Amadeus-API will aber *ein* Datum. Richtig
+    1. und dem 20. Oktober"), die Flug-API will aber *ein* Datum. Richtig
     wäre, mehrere Termine im Zeitraum abzufragen (ein „Datums-Fächer").
 
     Das kostet pro Alarm ein Vielfaches an API-Anfragen und wird deshalb erst
@@ -74,8 +74,8 @@ def alarm_zu_suchanfragen(alert: PriceAlert) -> list[Suchanfrage]:
     * Fällt der Rückflug auf den Hinflugtag oder davor, wird **einwegs**
       gesucht (`return_date=None`).
 
-    **Das Preislimit des Nutzers wird bewusst NICHT mitgeschickt.** Amadeus
-    kennt dafür `maxPrice`, und es liegt nahe, das zu benutzen — es wäre aber
+    **Das Preislimit des Nutzers wird bewusst NICHT mitgeschickt.** Ignav
+    kennt dafür `max_price`, und es liegt nahe, das zu benutzen — es wäre aber
     ein Fehler: Die Antwort enthielte dann an teuren Tagen gar nichts, und die
     `flight_observation` bekäme `min_price_cents = NULL` statt „der günstigste
     war 380 €". Damit wäre der Preisverlauf abgeschnitten und der Median in M7
@@ -83,7 +83,7 @@ def alarm_zu_suchanfragen(alert: PriceAlert) -> list[Suchanfrage]:
 
     Gefiltert wird deshalb erst hier bei uns (`_angebot_als_zeile`). Das
     kostet keine zusätzliche Anfrage, nur ein paar Angebote mehr in der
-    Antwort. Amadeus sortiert ohnehin nach Preis, `max_ergebnisse` schneidet
+    Antwort. Der Client sortiert nach Preis, `max_ergebnisse` schneidet
     also die teuersten ab, nicht die billigsten.
     """
     hinflug = alert.earliest_departure_date
@@ -136,8 +136,8 @@ def ortszeit_als_utc(ortszeit: datetime) -> datetime:
     Das ist eine bewusste Entscheidung mit einem bekannten Preis, deshalb der
     sperrige Name: Was hier herauskommt, ist **kein echter Zeitpunkt**.
 
-    Amadeus liefert `"2026-09-06T09:15:00"` — ohne Zeitzonen-Offset, und der
-    Offset ist aus der Antwort auch nicht ableitbar (siehe Modul-Doku von
+    Der Client liefert die Ortszeit `"2026-09-06T09:15:00"` — ohne Zeitzonen-
+    Offset (Ignav kennt UTC zwar, wird aber bewusst nicht weitergereicht (siehe Modul-Doku von
     `schemas/flight_offer.py`). Die Spalten in `flight_offers` sind aber
     `timestamptz`, brauchen also *irgendeine* Zone.
 
@@ -152,7 +152,7 @@ def ortszeit_als_utc(ortszeit: datetime) -> datetime:
       07:15 UTC. Zwei Zeiten aus verschiedenen Zeitzonen darf man deshalb
       **nicht voneinander abziehen**.
     * ➡️ Wer eine **Dauer** braucht, nimmt `dauer_minuten`. Die liefert
-      Amadeus mit, und die ist zeitzonenfrei korrekt.
+      der Anbieter mit, und die ist zeitzonenfrei korrekt.
     """
     if ortszeit.tzinfo is not None:
         return ortszeit.astimezone(UTC)
@@ -170,9 +170,9 @@ def bilde_offer_hash(angebot: Flugangebot) -> str:
     **Der Preis gehört mit hinein.** Ein billiger gewordener Flug ist ein
     neues Angebot — und damit wieder meldenswert.
 
-    Amadeus' eigene `id` (`Flugangebot.anbieter_id`) taugt dafür nicht: Sie
-    ist nur die laufende Nummer *innerhalb einer Antwort* und bezeichnet
-    morgen einen ganz anderen Flug.
+    Die Kennung des Anbieters (`Flugangebot.anbieter_id`) taugt dafür nicht:
+    Bei Amadeus war sie nur die laufende Nummer *innerhalb einer Antwort*,
+    und auch bei Ignav ist nicht zugesichert, dass sie morgen noch gilt.
 
     SHA-256 als Hexadezimaltext ist exakt 64 Zeichen lang und passt damit
     genau in `flight_offers.offer_hash` (`String(64)`).
@@ -231,7 +231,7 @@ class LaufErgebnis:
     angebote_gefunden: int = 0
     angebote_gespeichert: int = 0
     min_preis_cents: int | None = None
-    # true = Amadeus war nur gerade nicht verfügbar (Kontingent/5xx). Kein
+    # true = der Anbieter war nur gerade nicht verfügbar (Kontingent/5xx). Kein
     # Grund zur Sorge, der nächste Lauf versucht es erneut.
     spaeter_erneut: bool = False
     fehler: str | None = None
@@ -363,7 +363,7 @@ async def pruefe_alarm(
     deterministische Baukasten — und mit ihm auch, sobald Claude nicht
     antwortet oder etwas Unbelegtes schreibt.
 
-    Wirft nicht: Amadeus-Fehler landen im `LaufErgebnis`.
+    Wirft nicht: Suchfehler landen im `LaufErgebnis`.
     """
     jetzt = jetzt or datetime.now(UTC)
     anfragen = alarm_zu_suchanfragen(alert)
@@ -376,14 +376,14 @@ async def pruefe_alarm(
     for anfrage in anfragen:
         try:
             angebote.extend(await suche.suche(anfrage))
-        except (AmadeusRateLimited, AmadeusUnavailable) as exc:
+        except (FlugsucheRateLimited, FlugsucheUnavailable) as exc:
             # Kein echter Fehler, nur schlechtes Timing: nächster Lauf erneut.
             search_ok = False
             spaeter_erneut = True
             fehler = str(exc)
             logger.info("Alarm %s: Suche später erneut — %s", alert.id, exc)
             break
-        except AmadeusError as exc:
+        except FlugsucheError as exc:
             search_ok = False
             fehler = str(exc)
             logger.warning("Alarm %s: Suche fehlgeschlagen — %s", alert.id, exc)
@@ -488,7 +488,7 @@ async def _speichere_angebote(
     """Passende Angebote per Upsert ablegen; gibt sie mit ihrer Zeilen-ID zurück.
 
     „Passend" heißt: gleiche Währung wie der Alarm und Preis **nicht über**
-    dem Limit. Amadeus bekommt das Limit bewusst nicht mit (siehe
+    dem Limit. Der Anbieter bekommt das Limit bewusst nicht mit (siehe
     `alarm_zu_suchanfragen`), gefiltert wird also ausschließlich hier.
 
     Nicht nur die Anzahl, weil der Aufrufer den **besten** Treffer braucht:
@@ -595,7 +595,7 @@ async def pruefe_faellige_alarme(
 ) -> LaufBericht:
     """Ein kompletter Durchgang: alle fälligen Alarme der Reihe nach prüfen.
 
-    Nacheinander, nicht parallel — das Amadeus-Kontingent ist knapp und ein
+    Nacheinander, nicht parallel — das Kontingent bei Ignav kostet Geld und ein
     Prüflauf hat es nicht eilig.
 
     **Ein kaputter Alarm darf den Durchgang nicht beenden.** Deshalb fängt die

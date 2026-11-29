@@ -1,18 +1,18 @@
-"""Einmalige Flugsuche von Hand — der Abnahmetest für M5.
+"""Einmalige Flugsuche von Hand — prüft Schlüssel und echte Preise.
 
-Kein Scheduler, keine Datenbank: Das Skript fragt Amadeus einmal, normalisiert
-die Antwort und zeigt sie an. Damit lässt sich prüfen, ob die Zugangsdaten
-stimmen und ob die echte Antwort zur Normalisierung passt.
+Kein Scheduler, keine Datenbank: Das Skript fragt Ignav einmal, normalisiert
+die Antwort und zeigt sie an. Jeder Aufruf verbraucht **eine** Anfrage aus
+dem Ignav-Kontingent.
 
-    uv run python -m scripts.amadeus_suche MUC BCN 2026-09-06
-    uv run python -m scripts.amadeus_suche MUC BCN 2026-09-06 --rueckflug 2026-09-13
-    uv run python -m scripts.amadeus_suche MUC BCN 2026-09-06 --max-stopps 0 --max-preis 250
+    uv run python -m scripts.flugsuche MUC BCN 2027-02-12
+    uv run python -m scripts.flugsuche MUC BCN 2027-02-12 --rueckflug 2027-02-19
+    uv run python -m scripts.flugsuche MUC BCN 2027-02-12 --max-stopps 0 --max-preis 250
 
-Mit `--roh` kommt die unveränderte Amadeus-Antwort heraus — genau das, was in
+Mit `--roh` kommt die unveränderte Ignav-Antwort heraus — genau das, was in
 `tests/fixtures/` gehört:
 
-    uv run python -m scripts.amadeus_suche MUC BCN 2026-09-06 --rueckflug 2026-09-13 --roh \\
-      > tests/fixtures/amadeus_flight_offers_muc_bcn.json
+    uv run python -m scripts.flugsuche MUC BCN 2027-02-12 --rueckflug 2027-02-19 --roh \
+      > tests/fixtures/ignav_round_trip_muc_bcn.json
 """
 
 import argparse
@@ -23,12 +23,8 @@ from datetime import date, datetime
 
 from app.config import get_settings
 from app.schemas.flight_offer import Flugangebot, Teilstrecke
-from app.services.amadeus import (
-    AmadeusClient,
-    AmadeusError,
-    Suchanfrage,
-    normalisiere_antwort,
-)
+from app.services.flugsuche import FlugsucheError, Suchanfrage
+from app.services.ignav import IgnavClient, normalisiere_antwort
 
 
 def _datum(wert: str) -> date:
@@ -39,7 +35,7 @@ def _datum(wert: str) -> date:
 
 
 def _argumente() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Einmalige Amadeus-Suche.")
+    parser = argparse.ArgumentParser(description="Einmalige Flugsuche bei Ignav.")
     parser.add_argument("origin", help="Startflughafen, IATA-Code (z. B. MUC)")
     parser.add_argument("destination", help="Zielflughafen, IATA-Code (z. B. BCN)")
     parser.add_argument("hinflug", type=_datum, help="Hinflugdatum JJJJ-MM-TT")
@@ -51,7 +47,7 @@ def _argumente() -> argparse.Namespace:
     parser.add_argument(
         "--roh",
         action="store_true",
-        help="Unveränderte Amadeus-Antwort ausgeben (für tests/fixtures/)",
+        help="Unveränderte Ignav-Antwort ausgeben (für tests/fixtures/)",
     )
     return parser.parse_args()
 
@@ -103,22 +99,24 @@ async def _main() -> int:
         max_ergebnisse=args.anzahl,
     )
 
-    async with AmadeusClient(get_settings()) as client:
+    async with IgnavClient(get_settings()) as client:
         try:
             if args.roh:
-                # Unverändert, inklusive `meta` und `dictionaries` — so wie
-                # die Datei in tests/fixtures/ aussehen soll.
+                # Unverändert — so wie die Datei in tests/fixtures/ aussehen soll.
                 antwort = await client.suche_roh(anfrage)
                 print(json.dumps(antwort, indent=2, ensure_ascii=False))
 
                 # Zur Kontrolle auf stderr, damit die Umleitung in eine Datei
                 # sauber bleibt.
                 anzahl = len(normalisiere_antwort(antwort))
-                print(f"\n({anzahl} Angebote ließen sich normalisieren)", file=sys.stderr)
+                print(
+                    f"\n({anzahl} Flugangebote (ohne Bus) ließen sich normalisieren)",
+                    file=sys.stderr,
+                )
                 return 0
 
             angebote = await client.suche(anfrage)
-        except AmadeusError as exc:
+        except FlugsucheError as exc:
             # Verständlicher Text statt Stacktrace — das Skript benutzt ein Mensch.
             print(f"Suche fehlgeschlagen: {exc}", file=sys.stderr)
             return 1

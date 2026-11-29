@@ -41,8 +41,8 @@ vapid:  ## VAPID-Schlüsselpaar für Web-Push erzeugen (nur EINMAL!)
 web:  ## Web-Frontend ausliefern (http://localhost:3000)
 	cd web && python3 -m http.server 3000
 
-suche:  ## Einmalige Amadeus-Suche: make suche a="MUC BCN 2026-09-06 --rueckflug 2026-09-13"
-	cd backend && uv run python -m scripts.amadeus_suche $(a)
+suche:  ## Einmalige Ignav-Suche: make suche a="MUC BCN 2027-02-12 --rueckflug 2027-02-19"
+	cd backend && uv run python -m scripts.flugsuche $(a)
 
 test:  ## Tests ausführen
 	cd backend && uv run pytest -q

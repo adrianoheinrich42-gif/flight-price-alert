@@ -4,8 +4,8 @@ Hier steht, was mehrere Testdateien brauchen: die Attrappe der Flugsuche und
 kleine Hilfsfunktionen, die einen Alarm oder ein Angebot zusammenbauen.
 
 **Kein Test geht ins Netz.** Genau dafür gibt es das Protokoll `Flugsuche` in
-`services/amadeus.py`: Der Prüflauf bekommt „irgendetwas, das suchen kann"
-herein — im Betrieb den `AmadeusClient`, im Test die Attrappe hier.
+`services/flugsuche.py`: Der Prüflauf bekommt „irgendetwas, das suchen kann"
+herein — im Betrieb den `IgnavClient`, im Test die Attrappe hier.
 """
 
 import json
@@ -17,16 +17,13 @@ from typing import Any
 from app.models.device_token import DeviceToken
 from app.models.price_alert import PriceAlert
 from app.schemas.flight_offer import Flugangebot, Flugsegment, Teilstrecke
-from app.services.amadeus import (
-    Suchanfrage,
-    filtere_nach_umstiegen,
-    normalisiere_antwort,
-)
 from app.services.claude import Erklaerfakten, Erklaertext
+from app.services.flugsuche import Suchanfrage, filtere_nach_umstiegen
+from app.services.ignav import normalisiere_antwort
 from app.services.nlp import Suchkriterien
 from app.services.push import Nachricht
 
-FIXTURE = Path(__file__).parent / "fixtures" / "amadeus_flight_offers_muc_bcn.json"
+FIXTURE = Path(__file__).parent / "fixtures" / "ignav_round_trip_muc_bcn.json"
 
 
 class FlugsucheAttrappe:
@@ -37,7 +34,7 @@ class FlugsucheAttrappe:
     irgendeine.
 
     Filtert wie der echte Client nach Umstiegen. Das ist wichtig, damit ein
-    Test nicht grün wird, nur weil die Attrappe großzügiger ist als Amadeus.
+    Test nicht grün wird, nur weil die Attrappe großzügiger ist als der echte Client.
     """
 
     def __init__(
@@ -57,10 +54,9 @@ class FlugsucheAttrappe:
 
 
 def lade_fixture_angebote() -> list[Flugangebot]:
-    """Die gespeicherte Amadeus-Antwort als fertige `Flugangebot`-Liste.
+    """Die gespeicherte echte Ignav-Antwort als fertige `Flugangebot`-Liste.
 
-    Herkunft der Datei: `tests/fixtures/README.md` lesen — sie ist nachgebaut,
-    nicht mitgeschnitten.
+    Herkunft der Datei: `tests/fixtures/README.md`.
     """
     rohantwort: dict[str, Any] = json.loads(FIXTURE.read_text(encoding="utf-8"))
     return normalisiere_antwort(rohantwort)
