@@ -36,3 +36,11 @@ Amadeus-Code entfernt worden (in der Git-Historie bis Commit `e7a402b`).
 (29.11.2026) für das günstigste Angebot MUC ⇄ FCO, 08.–19.12.2026, direkt,
 316 €. Eine Buchungsoption für beide Richtungen mit genau einem Link:
 direkt bei Lufthansa, gleicher Preis.
+
+## `ignav_cheapest_dates_muc_fco.json`
+
+**Echter Mitschnitt** von `POST https://ignav.com/api/fares/cheapest-dates`
+(29.11.2026): MUC ⇄ FCO, Abflug 08.–14.12.2026, 5 Tage Aufenthalt, direkt,
+`market = DE`. Sieben Tage, alle `priced`, Preise `unverified` (Schätzwerte).
+Der feste Termin 08.12. kostet 316 €, der 11.12. nur 108 € — genau der
+Grund für den Datums-Fächer.

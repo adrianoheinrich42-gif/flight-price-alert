@@ -18,7 +18,7 @@ from app.models.device_token import DeviceToken
 from app.models.price_alert import PriceAlert
 from app.schemas.flight_offer import Flugangebot, Flugsegment, Teilstrecke
 from app.services.claude import Erklaerfakten, Erklaertext
-from app.services.flugsuche import Suchanfrage, filtere_nach_umstiegen
+from app.services.flugsuche import Suchanfrage, Termin, filtere_nach_umstiegen
 from app.services.ignav import normalisiere_antwort
 from app.services.nlp import Suchkriterien
 from app.services.push import Nachricht
@@ -51,6 +51,32 @@ class FlugsucheAttrappe:
         if self._fehler is not None:
             raise self._fehler
         return filtere_nach_umstiegen(self._angebote, anfrage.max_stops)
+
+
+class KalenderAttrappe(FlugsucheAttrappe):
+    """Wie `FlugsucheAttrappe`, kann aber zusätzlich den Datums-Fächer.
+
+    `termine` ordnet jeder Aufenthaltsdauer die Kalender-Antwort zu.
+    `kalender_anfragen` merkt sich (Abflug von, Abflug bis, Dauer) je Aufruf.
+    """
+
+    def __init__(
+        self,
+        termine: dict[int, list[Termin]],
+        angebote: list[Flugangebot] | None = None,
+        fehler: Exception | None = None,
+    ) -> None:
+        super().__init__(angebote, fehler)
+        self._termine = termine
+        self.kalender_anfragen: list[tuple[date, date, int | None]] = []
+
+    async def guenstigste_termine(
+        self, anfrage: Suchanfrage, abflug_bis: date, aufenthalt_tage: int | None
+    ) -> list[Termin]:
+        self.kalender_anfragen.append((anfrage.departure_date, abflug_bis, aufenthalt_tage))
+        if self._fehler is not None:
+            raise self._fehler
+        return self._termine.get(aufenthalt_tage or 0, [])
 
 
 def lade_fixture_angebote() -> list[Flugangebot]:

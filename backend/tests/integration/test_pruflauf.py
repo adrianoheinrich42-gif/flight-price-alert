@@ -18,7 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.flight_observation import FlightObservation
 from app.models.flight_offer import FlightOffer
 from app.models.price_alert import PriceAlert
-from app.services.flugsuche import FlugsucheError, FlugsucheRateLimited
+from app.services.flugsuche import FlugsucheError, FlugsucheRateLimited, Termin
 from app.services.pruflauf import (
     finde_faellige_alarme,
     pruefe_alarm,
@@ -27,6 +27,7 @@ from app.services.pruflauf import (
 from app.services.users import get_or_create_user
 from tests.attrappen import (
     FlugsucheAttrappe,
+    KalenderAttrappe,
     baue_angebot,
     lade_fixture_angebote,
 )
@@ -452,3 +453,47 @@ async def test_ein_kaputter_alarm_beendet_den_durchgang_nicht(
     assert len(await angebote(db_session, gesund_id)) == 1
     # … und der kaputte hat nichts Halbfertiges hinterlassen.
     assert await beobachtungen(db_session, kaputt_id) == []
+
+
+# --- Datums-Fächer im echten Lauf ----------------------------------------------
+
+
+async def test_lauf_sucht_den_guenstigsten_termin_im_zeitraum(
+    db_session: AsyncSession, nutzer_id: uuid.UUID
+):
+    """Der Kern des Wunsches: nicht der feste 06.09., sondern der günstigste Tag."""
+    alert = await lege_alarm_an(
+        db_session, nutzer_id, min_trip_duration_days=3, max_trip_duration_days=3
+    )
+    suche = KalenderAttrappe(
+        {
+            3: [
+                Termin(date(2026, 9, 6), date(2026, 9, 9), 31600),
+                Termin(date(2026, 9, 8), date(2026, 9, 11), 10800),
+            ]
+        },
+        angebote=[baue_angebot(preis_cents=11200)],
+    )
+
+    ergebnis = await pruefe_alarm(db_session, alert, suche, JETZT)
+
+    assert ergebnis.search_ok is True
+    assert len(suche.anfragen) == 1
+    assert (suche.anfragen[0].departure_date, suche.anfragen[0].return_date) == (
+        date(2026, 9, 8),
+        date(2026, 9, 11),
+    )
+    assert ergebnis.min_preis_cents == 11200  # der echte Preis aus der Suche, nicht die Schätzung
+
+
+async def test_kalenderfehler_gilt_wie_ein_suchfehler(
+    db_session: AsyncSession, nutzer_id: uuid.UUID
+):
+    alert = await lege_alarm_an(db_session, nutzer_id)
+    suche = KalenderAttrappe({}, fehler=FlugsucheRateLimited("Kontingent erschöpft."))
+
+    ergebnis = await pruefe_alarm(db_session, alert, suche, JETZT)
+
+    assert ergebnis.search_ok is False
+    assert ergebnis.spaeter_erneut is True
+    assert suche.anfragen == []  # nach dem Kalenderfehler keine Suche mehr

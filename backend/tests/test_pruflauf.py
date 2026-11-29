@@ -10,16 +10,27 @@ from datetime import UTC, date, datetime, timedelta
 
 import pytest
 
+from app.services.flugsuche import Termin
 from app.services.pruflauf import (
+    MAX_ABFLUGTAGE,
+    MAX_AUFENTHALTSDAUERN,
     LaufBericht,
     LaufErgebnis,
     _angebot_als_zeile,
     alarm_zu_suchanfragen,
+    aufenthaltsdauern,
     bilde_offer_hash,
+    finde_besten_termin,
     ist_faellig,
     ortszeit_als_utc,
 )
-from tests.attrappen import baue_alarm, baue_angebot, baue_segment
+from tests.attrappen import (
+    FlugsucheAttrappe,
+    KalenderAttrappe,
+    baue_alarm,
+    baue_angebot,
+    baue_segment,
+)
 
 JETZT = datetime(2026, 8, 7, 12, 0, tzinfo=UTC)
 
@@ -341,3 +352,92 @@ def test_laufbericht_zaehlt_zusammen():
 def test_leerer_bericht_ist_kein_sonderfall(leer: LaufBericht):
     assert leer.geprueft == 0
     assert leer.gespeicherte_angebote == 0
+
+
+# --- Datums-Fächer: günstigster Termin im Zeitraum ----------------------------
+
+
+def test_aufenthaltsdauern_ohne_vorgabe_nutzen_das_ganze_fenster():
+    alarm = baue_alarm(
+        earliest_departure_date=date(2026, 12, 8), latest_return_date=date(2026, 12, 12)
+    )
+    assert aufenthaltsdauern(alarm) == [1, 2, 3, 4]
+
+
+def test_aufenthaltsdauern_respektieren_min_und_max():
+    alarm = baue_alarm(
+        earliest_departure_date=date(2026, 12, 8),
+        latest_return_date=date(2026, 12, 19),
+        min_trip_duration_days=4,
+        max_trip_duration_days=6,
+    )
+    assert aufenthaltsdauern(alarm) == [4, 5, 6]
+
+
+def test_zu_viele_dauern_werden_gleichmaessig_ausgeduennt():
+    alarm = baue_alarm(
+        earliest_departure_date=date(2026, 12, 1), latest_return_date=date(2026, 12, 31)
+    )
+
+    dauern = aufenthaltsdauern(alarm)
+
+    assert len(dauern) == MAX_AUFENTHALTSDAUERN
+    assert dauern[0] == 1 and dauern[-1] == 30  # kürzeste und längste bleiben
+
+
+def test_ohne_platz_fuer_hin_und_rueck_gibt_es_keine_dauer():
+    alarm = baue_alarm(
+        earliest_departure_date=date(2026, 12, 8), latest_return_date=date(2026, 12, 8)
+    )
+    assert aufenthaltsdauern(alarm) == []
+
+
+async def test_fester_termin_wenn_der_anbieter_keinen_kalender_kann():
+    assert await finde_besten_termin(baue_alarm(), FlugsucheAttrappe()) is None
+
+
+async def test_guenstigster_termin_ueber_alle_dauern_gewinnt():
+    alarm = baue_alarm(
+        earliest_departure_date=date(2026, 12, 8),
+        latest_return_date=date(2026, 12, 19),
+        min_trip_duration_days=5,
+        max_trip_duration_days=6,
+    )
+    suche = KalenderAttrappe(
+        {
+            5: [
+                Termin(date(2026, 12, 8), date(2026, 12, 13), 31600),
+                Termin(date(2026, 12, 11), date(2026, 12, 16), 10800),
+            ],
+            6: [Termin(date(2026, 12, 9), date(2026, 12, 15), 12900)],
+        }
+    )
+
+    anfrage = await finde_besten_termin(alarm, suche)
+
+    assert anfrage is not None
+    assert (anfrage.departure_date, anfrage.return_date) == (date(2026, 12, 11), date(2026, 12, 16))
+    # Je Dauer eine Kalender-Abfrage; der letzte Abflugtag lässt Platz für den Rückflug.
+    assert suche.kalender_anfragen == [
+        (date(2026, 12, 8), date(2026, 12, 14), 5),
+        (date(2026, 12, 8), date(2026, 12, 13), 6),
+    ]
+
+
+async def test_abflugfenster_wird_auf_31_tage_begrenzt():
+    alarm = baue_alarm(
+        earliest_departure_date=date(2026, 12, 1),
+        latest_return_date=date(2027, 3, 1),
+        min_trip_duration_days=7,
+        max_trip_duration_days=7,
+    )
+    suche = KalenderAttrappe({})
+
+    await finde_besten_termin(alarm, suche)
+
+    von, bis, _ = suche.kalender_anfragen[0]
+    assert (bis - von).days == MAX_ABFLUGTAGE - 1
+
+
+async def test_ohne_kalendertreffer_bleibt_der_feste_termin():
+    assert await finde_besten_termin(baue_alarm(), KalenderAttrappe({})) is None

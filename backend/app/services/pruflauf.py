@@ -18,7 +18,7 @@ Deshalb kann der Test eine Attrappe einsetzen und **kein Test geht ins Netz**.
 import hashlib
 import logging
 import uuid
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -38,11 +38,21 @@ from app.services.flugsuche import (
     FlugsucheRateLimited,
     FlugsucheUnavailable,
     Suchanfrage,
+    Termin,
+    Terminsuche,
 )
 from app.services.price_stats import Preisbewertung, bewerte_preis, hole_vergleichspreise
 from app.services.push import MeldeErgebnis, PushVersand, melde_treffer
 
 logger = logging.getLogger(__name__)
+
+# shortcut: höchstens so viele Aufenthaltsdauern je Lauf, jede kostet eine
+# Kalender-Anfrage. Sind mehr erlaubt, werden sie gleichmäßig ausgedünnt
+# (kürzeste und längste immer dabei). Für lückenlos jede Dauer hier erhöhen.
+MAX_AUFENTHALTSDAUERN = 6
+
+# Ignav prüft je Kalender-Anfrage höchstens 31 Abflugtage.
+MAX_ABFLUGTAGE = 31
 
 
 # ---------------------------------------------------------------------------
@@ -51,20 +61,12 @@ logger = logging.getLogger(__name__)
 
 
 def alarm_zu_suchanfragen(alert: PriceAlert) -> list[Suchanfrage]:
-    """Aus einem Alarm die Suchanfragen bauen, die dieser Lauf stellen soll.
+    """Die Suchanfrage für den **festen** Termin — der Rückfall ohne Datums-Fächer.
 
-    **Gibt bewusst eine Liste zurück, obwohl vorerst genau ein Eintrag
-    darin steht.** Der Alarm nennt einen *Zeitraum* („irgendwann zwischen dem
-    1. und dem 20. Oktober"), die Flug-API will aber *ein* Datum. Richtig
-    wäre, mehrere Termine im Zeitraum abzufragen (ein „Datums-Fächer").
-
-    Das kostet pro Alarm ein Vielfaches an API-Anfragen und wird deshalb erst
-    später gebaut. Damit das dann eine Änderung an **einer** Stelle ist und
-    kein Umbau der Aufrufer, steht die Liste schon jetzt in der Signatur: Der
-    Prüflauf iteriert bereits über mehrere Anfragen und fasst die Ergebnisse
-    zusammen.
-
-    Die eine Anfrage, die jetzt entsteht:
+    Der Alarm nennt einen *Zeitraum*, die Flug-API will *ein* Datum. Den
+    günstigsten Termin im Zeitraum sucht `finde_besten_termin()`; diese
+    Funktion liefert, was gilt, wenn der Anbieter das nicht kann oder dort
+    nichts findet:
 
     * **Hinflug** = `earliest_departure_date`, der früheste erlaubte Tag.
     * **Rückflug** = frühester Hinflug + `min_trip_duration_days`, falls
@@ -107,6 +109,59 @@ def alarm_zu_suchanfragen(alert: PriceAlert) -> list[Suchanfrage]:
             # max_price_cents bleibt None — siehe Docstring.
         )
     ]
+
+
+def aufenthaltsdauern(alert: PriceAlert) -> list[int]:
+    """Welche Reiselängen (in Tagen) der Datums-Fächer durchprobiert.
+
+    Zwischen Mindest- und Höchstdauer des Alarms, sonst alles, was zwischen
+    frühesten Hinflug und spätesten Rückflug passt. Leer, wenn keine
+    Hin-und-Rück-Reise ins Fenster passt.
+    """
+    fenster = (alert.latest_return_date - alert.earliest_departure_date).days
+    kuerzeste = max(alert.min_trip_duration_days or 1, 1)
+    laengste = min(alert.max_trip_duration_days or fenster, fenster)
+    alle = list(range(kuerzeste, laengste + 1))
+    if len(alle) <= MAX_AUFENTHALTSDAUERN:
+        return alle
+    schritte = MAX_AUFENTHALTSDAUERN - 1
+    return sorted({alle[round(i * (len(alle) - 1) / schritte)] for i in range(schritte + 1)})
+
+
+async def finde_besten_termin(alert: PriceAlert, suche: object) -> Suchanfrage | None:
+    """Den günstigsten Termin im Zeitraum finden — der „Datums-Fächer".
+
+    Je Aufenthaltsdauer **eine** Kalender-Anfrage: günstigster geschätzter
+    Preis für jeden möglichen Abflugtag. Der beste Treffer über alle Dauern
+    wird zur Suchanfrage; die eigentliche Suche danach liefert die echten
+    Flüge. `None`, wenn der Anbieter keine Kalender-Suche kann oder nichts
+    findet — dann gilt der feste Termin aus `alarm_zu_suchanfragen()`.
+    Wirft `FlugsucheError`-Unterklassen wie die Suche selbst.
+    """
+    if not isinstance(suche, Terminsuche):
+        return None
+
+    basis = alarm_zu_suchanfragen(alert)[0]
+    bester: Termin | None = None
+    for dauer in aufenthaltsdauern(alert):
+        abflug_bis = min(
+            alert.latest_return_date - timedelta(days=dauer),
+            alert.earliest_departure_date + timedelta(days=MAX_ABFLUGTAGE - 1),
+        )
+        for termin in await suche.guenstigste_termine(basis, abflug_bis, dauer):
+            if bester is None or termin.preis_cents < bester.preis_cents:
+                bester = termin
+
+    if bester is None or bester.rueckflug is None:
+        return None
+    logger.info(
+        "Alarm %s: günstigster Termin %s – %s (geschätzt %d Cent).",
+        alert.id,
+        bester.abflug,
+        bester.rueckflug,
+        bester.preis_cents,
+    )
+    return replace(basis, departure_date=bester.abflug, return_date=bester.rueckflug)
 
 
 def ist_faellig(alert: PriceAlert, jetzt: datetime) -> bool:
@@ -373,21 +428,22 @@ async def pruefe_alarm(
     spaeter_erneut = False
     fehler: str | None = None
 
-    for anfrage in anfragen:
-        try:
+    try:
+        termin = await finde_besten_termin(alert, suche)
+        if termin is not None:
+            anfragen = [termin]
+        for anfrage in anfragen:
             angebote.extend(await suche.suche(anfrage))
-        except (FlugsucheRateLimited, FlugsucheUnavailable) as exc:
-            # Kein echter Fehler, nur schlechtes Timing: nächster Lauf erneut.
-            search_ok = False
-            spaeter_erneut = True
-            fehler = str(exc)
-            logger.info("Alarm %s: Suche später erneut — %s", alert.id, exc)
-            break
-        except FlugsucheError as exc:
-            search_ok = False
-            fehler = str(exc)
-            logger.warning("Alarm %s: Suche fehlgeschlagen — %s", alert.id, exc)
-            break
+    except (FlugsucheRateLimited, FlugsucheUnavailable) as exc:
+        # Kein echter Fehler, nur schlechtes Timing: nächster Lauf erneut.
+        search_ok = False
+        spaeter_erneut = True
+        fehler = str(exc)
+        logger.info("Alarm %s: Suche später erneut — %s", alert.id, exc)
+    except FlugsucheError as exc:
+        search_ok = False
+        fehler = str(exc)
+        logger.warning("Alarm %s: Suche fehlgeschlagen — %s", alert.id, exc)
 
     # `min_price_cents` ist der günstigste **gefundene** Preis, nicht der
     # günstigste passende. Auch ein Angebot über dem Limit ist ein

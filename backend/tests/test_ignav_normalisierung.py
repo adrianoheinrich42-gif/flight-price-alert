@@ -6,7 +6,7 @@ Reine Funktionen, kein Netz, keine Datenbank.
 """
 
 import json
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -17,6 +17,7 @@ from app.services.ignav import (
     ist_bodenverkehr,
     normalisiere_angebot,
     normalisiere_antwort,
+    normalisiere_termine,
     preis_zu_cent,
     waehle_buchungslink,
 )
@@ -195,3 +196,43 @@ def test_unsichere_oder_fehlende_urls_werden_ignoriert():
 def test_ohne_buchungsoptionen_gibt_es_keinen_link():
     assert waehle_buchungslink({"booking_options": []}) is None
     assert waehle_buchungslink({}) is None
+
+
+# --- Kalender (cheapest-dates) ----------------------------------------------------
+
+KALENDER = Path(__file__).parent / "fixtures" / "ignav_cheapest_dates_muc_fco.json"
+
+
+def test_echter_kalender_wird_uebersetzt():
+    termine = normalisiere_termine(json.loads(KALENDER.read_text(encoding="utf-8")), "EUR")
+
+    assert len(termine) == 7
+    guenstigster = min(termine, key=lambda t: t.preis_cents)
+    assert (guenstigster.abflug, guenstigster.rueckflug) == (date(2026, 12, 11), date(2026, 12, 16))
+    assert guenstigster.preis_cents == 10800  # statt 316 € am festen 08.12.
+
+
+def test_tage_ohne_preis_und_fremde_waehrung_fallen_weg():
+    antwort = {
+        "dates": [
+            {"departure_date": "2026-12-08", "status": "no_price", "price": None},
+            {
+                "departure_date": "2026-12-09",
+                "return_date": "2026-12-14",
+                "status": "priced",
+                "price": {"amount": 99, "currency": "USD"},
+            },
+            {
+                "departure_date": "kaputt",
+                "status": "priced",
+                "price": {"amount": 50, "currency": "EUR"},
+            },
+            {
+                "departure_date": "2026-12-10",
+                "return_date": "2026-12-15",
+                "status": "priced",
+                "price": {"amount": 120.5, "currency": "EUR"},
+            },
+        ]
+    }
+    assert [t.preis_cents for t in normalisiere_termine(antwort, "EUR")] == [12050]

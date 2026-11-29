@@ -207,3 +207,39 @@ async def test_buchungslink_fehler_werden_uebersetzt():
     async with make_client(Aufzeichnung(status=503, body={})) as client:
         with pytest.raises(FlugsucheUnavailable):
             await client.buchungslink("abc123")
+
+
+async def test_kalender_schickt_fenster_und_aufenthalt():
+    body = json.loads(
+        (Path(__file__).parent / "fixtures" / "ignav_cheapest_dates_muc_fco.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    aufzeichnung = Aufzeichnung(body=body)
+    anfrage = Suchanfrage(
+        origin="MUC", destination="FCO", departure_date=date(2026, 12, 8), max_stops=0
+    )
+    async with make_client(aufzeichnung) as client:
+        termine = await client.guenstigste_termine(anfrage, date(2026, 12, 14), 5)
+
+    assert aufzeichnung.anfragen[0].url.path == "/api/fares/cheapest-dates"
+    assert aufzeichnung.koerper == {
+        "origin": "MUC",
+        "destination": "FCO",
+        "departure_date_range": {"start": "2026-12-08", "end": "2026-12-14"},
+        "stay_days": 5,
+        "adults": 1,
+        "max_stops": 0,
+        "market": "DE",
+    }
+    assert len(termine) == 7
+
+
+async def test_kalender_laesst_max_stops_bei_egal_weg():
+    aufzeichnung = Aufzeichnung(body={"dates": []})
+    anfrage = Suchanfrage(
+        origin="MUC", destination="FCO", departure_date=date(2026, 12, 8), max_stops=3
+    )
+    async with make_client(aufzeichnung) as client:
+        await client.guenstigste_termine(anfrage, date(2026, 12, 14), 5)
+    assert "max_stops" not in aufzeichnung.koerper

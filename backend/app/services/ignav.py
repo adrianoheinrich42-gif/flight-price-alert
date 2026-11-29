@@ -25,7 +25,7 @@ Eigenheiten der API, die man kennen muss:
 """
 
 import logging
-from datetime import datetime
+from datetime import date, datetime
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
@@ -41,6 +41,7 @@ from app.services.flugsuche import (
     FlugsucheRateLimited,
     FlugsucheUnavailable,
     Suchanfrage,
+    Termin,
     filtere_nach_umstiegen,
 )
 
@@ -180,6 +181,31 @@ def normalisiere_antwort(antwort: dict[str, Any]) -> list[Flugangebot]:
     return angebote
 
 
+def normalisiere_termine(antwort: dict[str, Any], waehrung: str) -> list[Termin]:
+    """`/api/fares/cheapest-dates` → Termine mit geschätztem Preis.
+
+    Tage ohne Preis (`no_price`) und Preise in fremder Währung fallen weg;
+    kaputte Einträge werden übersprungen statt den Lauf zu kippen.
+    """
+    termine: list[Termin] = []
+    for eintrag in antwort.get("dates") or []:
+        preis = eintrag.get("price") or {}
+        if eintrag.get("status") != "priced" or preis.get("currency") != waehrung:
+            continue
+        try:
+            rueck = eintrag.get("return_date")
+            termine.append(
+                Termin(
+                    abflug=date.fromisoformat(eintrag["departure_date"]),
+                    rueckflug=date.fromisoformat(rueck) if rueck else None,
+                    preis_cents=preis_zu_cent(preis["amount"]),
+                )
+            )
+        except (KeyError, ValueError, TypeError, FlugsucheError) as exc:
+            logger.warning("Termin übersprungen: %r", exc)
+    return termine
+
+
 def waehle_buchungslink(antwort: dict[str, Any]) -> Buchungslink | None:
     """Aus `/api/fares/booking-links` den einen Link auswählen, den wir zeigen.
 
@@ -299,6 +325,33 @@ class IgnavClient:
         """
         art = "round-trip" if anfrage.return_date is not None else "one-way"
         return await self._post(f"/api/fares/{art}", self._koerper(anfrage))
+
+    async def guenstigste_termine(
+        self, anfrage: Suchanfrage, abflug_bis: date, aufenthalt_tage: int | None
+    ) -> list[Termin]:
+        """Günstigster geschätzter Preis je Abflugtag von `anfrage.departure_date`
+        bis `abflug_bis` (höchstens 31 Tage), bei fester Aufenthaltsdauer.
+
+        Kostet **eine** Anfrage, egal wie viele Tage im Fenster liegen.
+        """
+        koerper: dict[str, Any] = {
+            "origin": anfrage.origin,
+            "destination": anfrage.destination,
+            "departure_date_range": {
+                "start": anfrage.departure_date.isoformat(),
+                "end": abflug_bis.isoformat(),
+            },
+            "adults": anfrage.adults,
+            "market": self._settings.ignav_market,
+        }
+        if aufenthalt_tage is not None:
+            koerper["stay_days"] = aufenthalt_tage
+        # Ignav kennt hier nur 0–2 Umstiege; „3" heißt bei uns „egal".
+        if anfrage.max_stops <= 2:
+            koerper["max_stops"] = anfrage.max_stops
+        return normalisiere_termine(
+            await self._post("/api/fares/cheapest-dates", koerper), anfrage.waehrung
+        )
 
     async def buchungslink(self, anbieter_id: str) -> Buchungslink | None:
         """Den Buchungslink zu einem Angebot aus einer früheren Suche holen.

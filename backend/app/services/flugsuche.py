@@ -9,7 +9,7 @@ im Juli 2026 seine Self-Service-API abgeschaltet hat.
 
 from dataclasses import dataclass
 from datetime import date
-from typing import Protocol
+from typing import Protocol, runtime_checkable
 
 from app.schemas.flight_offer import Flugangebot
 
@@ -64,6 +64,33 @@ class Flugsuche(Protocol):
     """
 
     async def suche(self, anfrage: Suchanfrage) -> list[Flugangebot]: ...
+
+
+@dataclass(frozen=True)
+class Termin:
+    """Ein möglicher Reisetermin mit dem *geschätzten* Gesamtpreis in Cent.
+
+    Geschätzt, weil Kalender-Abfragen schnelle Näherungen liefern. Gebucht
+    wird nie danach — der beste Termin wird anschließend normal gesucht.
+    """
+
+    abflug: date
+    rueckflug: date | None
+    preis_cents: int
+
+
+@runtime_checkable
+class Terminsuche(Protocol):
+    """Findet die günstigsten Abflugtage in einem Zeitraum (ein „Datums-Fächer").
+
+    Eine Abfrage deckt bis zu 31 Abflugtage bei **fester** Aufenthaltsdauer
+    ab. Eigenes Protokoll statt Teil von `Flugsuche`: Nicht jeder Anbieter
+    kann das, und ohne fällt der Prüflauf auf den einen festen Termin zurück.
+    """
+
+    async def guenstigste_termine(
+        self, anfrage: Suchanfrage, abflug_bis: date, aufenthalt_tage: int | None
+    ) -> list[Termin]: ...
 
 
 @dataclass(frozen=True)

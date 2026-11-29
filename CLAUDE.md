@@ -189,6 +189,15 @@ Statistik), `flight_offers` (konkrete Angebote), `device_tokens` (Push-Ziel),
   dann 2 $/1.000). SerpApi: Rückflug braucht zweite Anfrage, Scraping von
   Google ist rechtlich grau. Duffel: für Buchungen gebaut, Suchen ohne
   Buchung kosten. Der Amadeus-Code ist gelöscht (Historie bis `e7a402b`).
+- **Datums-Fächer (Nov. 2026):** Der Alarm nennt einen Zeitraum, gesucht wird
+  der **günstigste Termin darin**, nicht der feste früheste Tag. Je erlaubter
+  Aufenthaltsdauer eine Kalender-Anfrage (`/api/fares/cheapest-dates`, bis 31
+  Abflugtage, geschätzte Preise), dann eine echte Suche für den besten Termin
+  (`finde_besten_termin()` in `pruflauf.py`, Protokoll `Terminsuche`).
+  **Kostenbremse:** höchstens `MAX_AUFENTHALTSDAUERN = 6` Dauern je Lauf, also
+  ≤ 7 Ignav-Anfragen pro Prüfung. Erste echte Messung: MUC–FCO am festen
+  08.12. 316 €, am 11.12. 108 €. Ohne Kalender oder ohne Treffer gilt der
+  feste Termin (`alarm_zu_suchanfragen()`).
 - **Anbieterneutrale Schnittstelle** (`services/flugsuche.py`): `Suchanfrage`,
   Protokoll `Flugsuche`, Fehlertypen `Flugsuche*`. Prüflauf, Worker und Tests
   kennen nur diese Datei — der Wechsel hat sie nicht berührt.
