@@ -1,14 +1,35 @@
 # HANDOFF.md — Arbeitsstand
 
-**Stand:** 2026-11-29 · Branch **`main`** (lokal) · Arbeitsverzeichnis sauber,
-alles **committet, aber NICHT gepusht** — Wunsch des Nutzers: bis die App
-fertig ist und läuft, kommt nichts Neues auf GitHub. Nicht ungefragt pushen.
+**Stand:** 2026-11-29 · Branch **`main`**, gepusht nach GitHub
+(`adrianoheinrich42-gif/Adriano`, öffentlich) · **App live und fertig.**
 
 Projektordner (Windows): `C:\Users\adria\OneDrive\Dokumente\Flugalarm-Github-Project`.
-Auf GitHub (`adrianoheinrich42-gif/Adriano`, öffentlich) liegt `main` mit Stand
-`e7a402b` (Demo-Modus + englische README); Standard-Branch dort ist noch
-`claude/flight-price-alert-app-8sh4sy`, alte `claude/…`-Branches noch nicht
-gelöscht — beides bewusst offen gelassen.
+
+## Wo die App läuft (Ende-zu-Ende vom Nutzer getestet: Laptop + iPhone 15)
+
+| Teil | Wo | Hinweis |
+|---|---|---|
+| Web-App | Netlify, Seite `flugalarm-adriano` → https://flugalarm-adriano.netlify.app (Demo: `?demo`) | Upload per `netlify deploy --prod --dir web` aus dem Projektordner, **ohne GitHub** |
+| API | Railway, Projekt `striking-charm`, Dienst `api` → https://api-production-84234ae4.up.railway.app | Upload per `railway up -s api -d` aus `backend/` |
+| Worker | Railway, Dienst `worker` (Variable `ROLLE=worker`) | `railway up -s worker -d`; **nie zusätzlich lokal starten** (doppelte Prüfläufe) |
+| DB + Login | Supabase, Projekt „Flight alarm“, eu-west-1, Data API aus | Site URL = Netlify-Adresse |
+| Flugpreise | Ignav | Datums-Fächer: ≤ 7 Anfragen je Prüfung |
+| Texte | Claude (Haiku 4.5), Guthaben des Nutzers | Haiku 5.5 wäre ~10× günstiger, nicht umgestellt |
+
+**Railway ist ein Gratis-Trial (30 Tage / 5 $), kein Abo** — der Nutzer will
+keins. Danach stoppen API und Worker; die Demo auf Netlify läuft weiter.
+Schlüssel stehen in `backend/.env` (lokal) und als Railway-Variablen, nie im Repo.
+
+**Design (29.11.):** „Kabine bei Nacht“ — Higgsfield-Foto eines Kabinenfensters
+(`web/bilder/`, eigenes Bild), Unbounded + Manrope (noch über Google Fonts →
+vor breiter Nutzung selbst hosten, DSGVO), GSAP + Lenis per CDN, Regeln aus
+taste-skill / Impeccable / Emil Kowalski. Neue Designs zuerst im privaten
+Artefakt https://claude.ai/artifact/TwtQCMP25yZ2gyMZmJSEAC zeigen.
+
+**Offen (optional):** Supabase-Registrierung schließen, falls Fremde sich nicht
+anmelden sollen (sonst verbrauchen sie Ignav-Anfragen) · Railway nach dem
+Trial · Schriften selbst hosten · `docs/LERNNOTIZEN.md` (Interview-Vorbereitung)
+noch nicht geschrieben.
 
 Reihenfolge beim Einsteigen: `CLAUDE.md` → diese Datei → `git log` /
 `git status`. `CLAUDE.md` enthält das Dauerwissen (Architektur, Regeln,

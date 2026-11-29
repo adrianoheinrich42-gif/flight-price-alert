@@ -1,58 +1,72 @@
 # Flugalarm – Flight Price Alerts
 
 A web app (PWA) that watches flight prices for you. You describe a trip
-(route, travel window, max. stops, max. price), a background worker checks
-prices on a schedule, rates them against the price history, and sends a push
-notification when a fare fits.
+(route, travel window, max. stops, max. price). A background worker searches
+the whole travel window for the cheapest dates, rates the price against its
+history, and sends a push notification to your phone or laptop when a fare
+fits. One tap on "Zum Angebot" takes you to the airline's booking page.
 
 Built as a learning and portfolio project during my studies in AI for Business.
 
-![Alert list](docs/screenshots/alarme.jpg)
+**Try the demo:** <https://flugalarm-adriano.netlify.app/?demo>
+(sample data, no account needed, log in with any email and password)
 
-| Price history and offers | New alert from one sentence |
-|---|---|
-| ![Detail view](docs/screenshots/detail.jpg) | ![New alert](docs/screenshots/neuer-alarm.jpg) |
+![Start screen](docs/screenshots/start-laptop.jpg)
 
-*Screenshots from the built-in demo mode (sample data).*
+| Phone | Your alerts | Price history and offers |
+|---|---|---|
+| ![Start on iPhone](docs/screenshots/start-handy.jpg) | ![Alert list](docs/screenshots/alarme-handy.jpg) | ![Detail view](docs/screenshots/detail-handy.jpg) |
 
 ## Status
 
-**The code for all features is done, and it is tested. The app is not deployed.**
+**Live and working end to end.** Tested on a Windows laptop (Chrome, installed
+as an app) and on an iPhone 15 (Safari, added to the home screen):
+create an alert → the worker finds a real price → push notification arrives →
+tap opens the offer → booking link to the airline.
 
-| What | State |
+| Part | Where it runs |
 |---|---|
-| Backend, database, auth, alerts, worker, statistics, push, Claude texts | Done, covered by tests |
-| Web client (login, alerts, detail view, push) | Done, browser-tested |
-| Live flight prices | Working via [Ignav](https://ignav.com). The app first used the Amadeus Self-Service API, which Amadeus shut down on 17 July 2026. The flight source sits behind one interface (`Flugsuche`), so switching providers meant one new client class and a one-line change in the worker. |
-| Deployment | Open. Needs Supabase, an Anthropic key and VAPID keys. |
+| Web app (PWA) | Netlify |
+| API and worker | Railway (one Docker image, two services) |
+| Database and login | Supabase (PostgreSQL, EU region) |
+| Flight prices | [Ignav](https://ignav.com) |
+| Notification texts, free-text form | Claude API |
 
-You can still see the whole client working: the **demo mode** answers every
-backend call in the browser with sample data (see Quick start).
+The backend runs on a free trial. When it ends, the demo link above keeps
+working because the demo mode needs no server.
 
 ## Features
 
-- Create alerts by form, or type one sentence ("Munich to Lisbon in October,
-  max 250 €") and Claude fills in the form for you.
-- A worker process checks due alerts on a schedule and stores every result as
-  price history, even when nothing matches.
-- Prices are rated with plain statistics (median, deviation, best price so
-  far), not by an AI.
-- Push notifications via Web Push, also on iPhone (iOS 16.4+, installed PWA).
-- Claude writes the short notification text. If Claude is down, a template
-  takes over and the core feature keeps working.
-- Account deletion removes all data (GDPR).
+- **Cheapest dates, not fixed dates.** You give a window ("8 to 19 December"),
+  the worker checks every departure day and trip length in it. On the first
+  real test, Munich to Rome cost 316 € on the first day of the window and
+  108 € three days later.
+- **Real prices only.** The flight API also returns bus connections. They are
+  filtered out, so a 23-hour Flixbus ride never shows up as a "flight deal".
+- **Price rating with statistics, not AI.** Median, deviation and best price
+  so far decide whether a fare is good.
+- **Push notifications** via Web Push, on the laptop and on the iPhone
+  (iOS 16.4+, app on the home screen).
+- **Claude writes, it does not decide.** Claude turns one sentence ("a week in
+  London in January, max 300 euros") into a filled form and writes the short
+  notification text. If Claude is down, a built-in template takes over.
+- **Booking link on demand.** The link is fetched only when you tap, so the
+  app does not spend API calls on offers nobody books.
+- **GDPR basics.** Account deletion removes all data; the database is hosted in the EU.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-    U[Browser / iPhone PWA] -->|HTTPS + JWT| API[FastAPI API]
+    U[Browser / iPhone PWA<br/>Netlify] -->|HTTPS + JWT| API[FastAPI API<br/>Railway]
     U -->|login only| SB[Supabase Auth]
-    API --> DB[(PostgreSQL)]
-    W[Worker<br/>APScheduler] --> DB
-    W -->|Flugsuche interface| FS[Ignav<br/>flight price API]
-    W -->|Texter interface| C[Claude API]
-    W -->|PushVersand interface| P[Web Push / VAPID]
+    API --> DB[(PostgreSQL<br/>Supabase)]
+    W[Worker<br/>APScheduler, Railway] --> DB
+    W -->|Flugsuche / Terminsuche| FS[Ignav<br/>flight prices]
+    API -->|Buchungsquelle| FS
+    W -->|Texter| C[Claude API]
+    API -->|Auswerter| C
+    W -->|PushVersand| P[Web Push / VAPID]
     P --> U
 ```
 
@@ -63,20 +77,21 @@ Three rules shaped the design:
 2. **No secrets in the client.** API keys live only in backend environment
    variables.
 3. **Claude writes, it does not decide.** Price rating is deterministic Python.
-   Claude only turns text into search criteria and writes short explanations.
 
 Two processes share one database: the API answers fast, and the worker does
 the slow external calls. Every external service sits behind a small Python
-protocol, so tests swap in fakes and never touch the network.
+protocol, so tests swap in fakes and never touch the network. That paid off:
+when Amadeus shut down its self-service API in July 2026, switching to Ignav
+meant one new client class and no change to the rest of the app.
 
 ## Tech stack
 
-- **Backend:** Python 3.11+, FastAPI, SQLAlchemy 2.0 (async), Alembic, Pydantic v2, APScheduler, uv
-- **Database:** PostgreSQL 16 (Docker locally, Supabase planned)
-- **Client:** plain HTML, CSS and JavaScript as a PWA. No framework, no Node.
-- **Auth:** Supabase Auth, backend verifies the JWT
+- **Backend:** Python 3.12, FastAPI, SQLAlchemy 2.0 (async), Alembic, Pydantic v2, APScheduler, uv
+- **Database and auth:** PostgreSQL on Supabase; the backend verifies Supabase's ES256 tokens against the public key (JWKS)
+- **Client:** plain HTML, CSS and JavaScript as a PWA. No framework, no Node. GSAP and Lenis for one intro animation and smooth scrolling.
 - **AI:** Claude API with structured output (Pydantic schemas)
 - **Push:** Web Push with VAPID (`pywebpush`)
+- **Hosting:** Netlify (web), Railway (API and worker, Docker)
 - **Quality:** pytest, ruff, mypy (strict)
 
 ## Quick start
@@ -90,12 +105,11 @@ python -m http.server 3000
 
 Open <http://localhost:3000/?demo> and log in with any email and password.
 
-**Run the backend** (needs [uv](https://docs.astral.sh/uv/) and Docker):
+**Run the backend** (needs [uv](https://docs.astral.sh/uv/) and a PostgreSQL database):
 
 ```bash
-docker compose up -d db
 cd backend
-cp .env.example .env
+cp .env.example .env            # fill in the values, see the comments
 uv sync
 uv run alembic upgrade head
 uv run uvicorn app.main:app --reload    # API on :8000, docs on /docs
@@ -108,8 +122,6 @@ One real price search (needs `IGNAV_API_KEY` in `backend/.env`):
 uv run python -m scripts.flugsuche MUC BCN 2027-03-12 --rueckflug 2027-03-19
 ```
 
-`make help` lists all shortcuts.
-
 ## Tests
 
 ```bash
@@ -118,12 +130,12 @@ uv run pytest -q
 uv run ruff check . && uv run mypy app
 ```
 
-387 tests, all passing against PostgreSQL 16. Without a database, the 147 integration tests skip themselves.
+418 tests, all passing against PostgreSQL 16. Integration tests skip
+themselves when no database is reachable. No test calls an external API: the
+flight API, Claude and Web Push are replaced by fakes, and the flight API
+tests run against real recorded responses.
 
-Integration tests run against a real PostgreSQL and skip themselves when no
-database is reachable. No test calls an external API.
-
-## Roadmap
+## Milestones
 
 | Milestone | Content | Status |
 |---|---|---|
@@ -139,8 +151,8 @@ database is reachable. No test calls an external API.
 | M9 | Result view with detail page and deep link | ✅ |
 | M10 | Claude writes notification texts | ✅ |
 | M11 | Free text fills in the alert form | ✅ |
-| M12 | Hardening (rate limit, logging, cleanup) ✅ · deployment open | 🟡 |
-| Next | Deployment | ⬜ |
+| M12 | Hardening and deployment | ✅ |
+| Extra | Cheapest dates in the window, booking links, new design | ✅ |
 
 Planning documents are in German: [`docs/PROJEKTPLAN.md`](docs/PROJEKTPLAN.md)
 (architecture, data model, risks) and
@@ -149,8 +161,10 @@ Planning documents are in German: [`docs/PROJEKTPLAN.md`](docs/PROJEKTPLAN.md)
 ## How this was built
 
 I built this project with [Claude Code](https://claude.com/claude-code) as an
-AI pair programmer. I set the requirements, made the product and architecture
-decisions (for example: web instead of iOS, Supabase instead of custom auth,
-statistics instead of AI for the price rating), and reviewed and tested every
-milestone before moving on. Claude Code wrote most of the code under that
-direction and explained each step.
+AI pair programmer. I set the requirements and made the product decisions:
+web instead of iOS, Supabase instead of custom auth, statistics instead of AI
+for the price rating, Ignav after Amadeus shut down, no subscription for
+hosting, and the visual design. The cabin window photo on the start screen is
+my own image, generated with Higgsfield. I tested every milestone myself,
+on the laptop and on my iPhone, before moving on. Claude Code wrote most of
+the code under that direction and explained each step.
