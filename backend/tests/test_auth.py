@@ -9,15 +9,21 @@ selbst mit einem Test-Geheimnis — genau das tut Supabase auch, nur mit einem
 anderen Wert.
 """
 
+import hashlib
+import hmac
 import uuid
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 
 import jwt
 import pytest
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import ec
 from httpx import ASGITransport, AsyncClient
 
 from app.api.deps import get_current_user
 from app.config import Settings, get_settings
+from app.core import security
 from app.core.security import AuthConfigError, TokenError, decode_supabase_token
 from app.main import app
 from app.models.user import User
@@ -133,6 +139,97 @@ def test_fehlendes_geheimnis_meldet_konfigurationsfehler():
     # Kein TokenError: Das Backend ist falsch eingerichtet, nicht der Aufrufer.
     with pytest.raises(AuthConfigError):
         decode_supabase_token(make_token(), make_settings(supabase_jwt_secret=""))
+
+
+# --- 1b. ES256 — so signieren neue Supabase-Projekte ----------------------
+#
+# Wir erzeugen ein eigenes Schlüsselpaar und ersetzen den JWKS-Abruf durch
+# eine Attrappe, die den öffentlichen Schlüssel herausgibt. Kein Netz.
+
+EC_SCHLUESSEL = ec.generate_private_key(ec.SECP256R1())
+FREMDER_EC_SCHLUESSEL = ec.generate_private_key(ec.SECP256R1())
+
+
+def make_es256_token(schluessel: ec.EllipticCurvePrivateKey = EC_SCHLUESSEL) -> str:
+    now = datetime.now(UTC)
+    payload = {
+        "aud": "authenticated",
+        "exp": now + timedelta(hours=1),
+        "sub": str(TEST_USER_ID),
+        "email": "test@beispiel.de",
+        "iss": f"{TEST_ISSUER_URL}/auth/v1",
+    }
+    return jwt.encode(payload, schluessel, algorithm="ES256", headers={"kid": "test-kid"})
+
+
+class JwksAttrappe:
+    def __init__(self) -> None:
+        self.urls: list[str] = []
+
+    def __call__(self, url: str) -> "JwksAttrappe":
+        self.urls.append(url)
+        return self
+
+    def get_signing_key_from_jwt(self, token: str) -> SimpleNamespace:
+        return SimpleNamespace(key=EC_SCHLUESSEL.public_key())
+
+
+@pytest.fixture
+def jwks(monkeypatch: pytest.MonkeyPatch) -> JwksAttrappe:
+    attrappe = JwksAttrappe()
+    monkeypatch.setattr(security, "_jwk_client", attrappe)
+    return attrappe
+
+
+def test_es256_token_wird_ueber_den_oeffentlichen_schluessel_geprueft(jwks):
+    # Ohne Secret: ES256 braucht keins.
+    claims = decode_supabase_token(make_es256_token(), make_settings(supabase_jwt_secret=""))
+
+    assert claims.user_id == TEST_USER_ID
+    assert jwks.urls == [f"{TEST_ISSUER_URL}/auth/v1/.well-known/jwks.json"]
+
+
+def test_es256_mit_fremdem_schluessel_wird_abgelehnt(jwks):
+    with pytest.raises(TokenError):
+        decode_supabase_token(make_es256_token(FREMDER_EC_SCHLUESSEL), make_settings())
+
+
+def test_es256_ohne_supabase_url_meldet_konfigurationsfehler(jwks):
+    with pytest.raises(AuthConfigError):
+        decode_supabase_token(make_es256_token(), make_settings(supabase_url=""))
+
+
+def test_hs256_mit_oeffentlichem_schluessel_als_geheimnis_wird_abgelehnt(jwks):
+    """„Algorithm Confusion": HS256 im Kopf, signiert mit dem öffentlichen Schlüssel.
+
+    Klappt nur, wenn ein Prüfer den öffentlichen Schlüssel als HS256-Geheimnis
+    benutzt. Unser HS256-Weg nimmt ausschließlich `SUPABASE_JWT_SECRET`.
+    """
+    oeffentlich = EC_SCHLUESSEL.public_key().public_bytes(
+        serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo
+    )
+    token = jwt.encode(
+        {
+            "aud": "authenticated",
+            "sub": str(TEST_USER_ID),
+            "exp": datetime.now(UTC) + timedelta(hours=1),
+        },
+        "p" * 32,  # Platzhalter — die Signatur wird unten ersetzt
+        algorithm="HS256",
+    )
+    kopf, inhalt, _ = token.split(".")
+    signatur = jwt.utils.base64url_encode(
+        hmac.new(oeffentlich, f"{kopf}.{inhalt}".encode(), hashlib.sha256).digest()
+    ).decode()
+
+    with pytest.raises(TokenError):
+        decode_supabase_token(f"{kopf}.{inhalt}.{signatur}", make_settings())
+
+
+def test_alg_none_wird_abgelehnt():
+    token = jwt.encode({"sub": str(TEST_USER_ID)}, None, algorithm="none")
+    with pytest.raises(TokenError, match="nicht erlaubt"):
+        decode_supabase_token(token, make_settings())
 
 
 # --- 2. Der Endpunkt GET /me ----------------------------------------------
