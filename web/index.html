@@ -5,8 +5,17 @@
     <!-- viewport-fit=cover + die richtige Breite: Pflicht, damit die Seite
          auf dem iPhone nicht winzig-herausgezoomt erscheint. -->
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#0b5cff" />
+    <meta name="theme-color" content="#221a14" />
     <title>Flugalarm</title>
+    <!-- Schriften: Unbounded (breit, für Schlagzeilen) und Manrope (Text).
+         shortcut: über Google Fonts geladen; vor dem öffentlichen Start
+         selbst hosten (DSGVO: sonst sieht Google die IP jedes Besuchers). -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&family=Unbounded:wght@400;500;700&display=swap"
+    />
     <link rel="stylesheet" href="styles.css" />
 
     <!-- Macht die Seite installierbar („Zum Home-Bildschirm"). Auf dem iPhone
@@ -33,37 +42,55 @@
       </section>
 
       <!-- ── Anmeldung ────────────────────────────────────────────────── -->
-      <section id="ansichtAnmeldung" class="karte" hidden>
-        <h1>Flugalarm</h1>
-        <p class="hinweis">
-          Sag uns, wohin du willst und was es höchstens kosten darf. Wir sehen
-          regelmäßig nach und melden uns, wenn der Preis passt.
-        </p>
+      <section id="ansichtAnmeldung" class="anmeldung" hidden>
+        <!-- Die Bühne: ein Kabinenfenster als Bildmittelpunkt, zwei große
+             Zeilen darum herum. Reine Gestaltung, kein Inhalt für Screenreader. -->
+        <div class="buehne">
+          <p class="buehne__zeile buehne__zeile--oben" aria-hidden="true">Wir suchen.</p>
 
-        <form id="anmeldeFormular" novalidate>
-          <label for="email">E-Mail-Adresse</label>
-          <input id="email" name="email" type="email" autocomplete="email" required />
+          <!-- Fotorealistisches Kabinenfenster (mit Higgsfield erzeugt, eigenes
+               Bild). Querformat am Laptop, Hochformat am Handy — siehe styles.css. -->
+          <div class="buehne__bild" aria-hidden="true"></div>
 
-          <label for="passwort">Passwort</label>
-          <input
-            id="passwort"
-            name="passwort"
-            type="password"
-            autocomplete="current-password"
-            minlength="6"
-            required
-          />
+          <p class="buehne__zeile buehne__zeile--unten" aria-hidden="true">Du fliegst.</p>
 
-          <p id="anmeldeFehler" class="fehler" role="alert" hidden></p>
-          <p id="anmeldeHinweis" class="erfolg" role="status" hidden></p>
+          <div class="buehne__text">
+            <p class="buehne__klein">Dein Preis.<br />Dein Moment.</p>
+            <span class="strich" aria-hidden="true"></span>
+            <p class="hinweis">
+              Sag uns, wohin du willst und was es höchstens kosten darf. Wir sehen
+              regelmäßig nach und melden uns, wenn der Preis passt.
+            </p>
+          </div>
+        </div>
 
-          <button class="btn btn--primaer" id="anmeldenKnopf" type="submit">Anmelden</button>
-          <button class="btn btn--schlicht" id="registrierenKnopf" type="button">
-            Neues Konto anlegen
-          </button>
-        </form>
+        <div class="karte anmeldekarte">
+          <h1 class="anmeldekarte__titel">Anmelden</h1>
+          <form id="anmeldeFormular" novalidate>
+            <label for="email">E-Mail-Adresse</label>
+            <input id="email" name="email" type="email" autocomplete="email" required />
 
-        <p class="fussnote" id="serverStatus"></p>
+            <label for="passwort">Passwort</label>
+            <input
+              id="passwort"
+              name="passwort"
+              type="password"
+              autocomplete="current-password"
+              minlength="6"
+              required
+            />
+
+            <p id="anmeldeFehler" class="fehler" role="alert" hidden></p>
+            <p id="anmeldeHinweis" class="erfolg" role="status" hidden></p>
+
+            <button class="btn btn--primaer" id="anmeldenKnopf" type="submit">Anmelden</button>
+            <button class="btn btn--schlicht" id="registrierenKnopf" type="button">
+              Neues Konto anlegen
+            </button>
+          </form>
+
+          <p class="fussnote" id="serverStatus"></p>
+        </div>
       </section>
 
       <!-- ── Alarmliste ───────────────────────────────────────────────── -->
@@ -95,7 +122,7 @@
         </div>
 
         <div id="listeLeer" class="karte karte--mittig" hidden>
-          <div class="symbol">✈︎</div>
+          <div class="symbol" aria-hidden="true"></div>
           <h2>Noch kein Alarm</h2>
           <p class="hinweis">
             Lege deinen ersten Preisalarm an — zum Beispiel München → Barcelona
@@ -161,7 +188,7 @@
     </main>
 
     <!-- ── Formular für einen neuen Alarm ─────────────────────────────── -->
-    <dialog id="alarmDialog">
+    <dialog id="alarmDialog" data-lenis-prevent>
       <form id="alarmFormular" method="dialog" novalidate>
         <h2>Neuer Preisalarm</h2>
 
@@ -267,6 +294,11 @@
     </dialog>
 
     <!-- type="module": erlaubt import/export; der Browser lädt den Rest selbst. -->
+    <!-- Animation (GSAP) und weiches Scrollen (Lenis), per CDN statt Node.
+         Fehlen sie (offline, blockiert), läuft die App unverändert ohne. -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js" defer></script>
+    <script src="https://cdn.jsdelivr.net/npm/lenis@1.1.13/dist/lenis.min.js" defer></script>
     <script type="module" src="app.js"></script>
+    <script type="module" src="bewegung.js"></script>
   </body>
 </html>

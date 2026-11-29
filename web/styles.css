@@ -1,37 +1,43 @@
-/* Schlichtes, mobil-zuerst gedachtes Stylesheet.
-   Kein CSS-Framework — jede Regel ist nachvollziehbar. */
+/* Flugalarm — „Kabine bei Nacht".
+   Layout: dunkle, warme Bühne; das Flugzeugfenster ist der Mittelpunkt,
+   alles andere sind schlichte Glasflächen darum herum. Kein CSS-Framework —
+   jede Regel ist nachvollziehbar. Bewusst nur dunkel: Das Fenster lebt vom
+   Kontrast zur dunklen Kabine. */
 
 :root {
-  --blau: #0b5cff;
-  --gruen: #1f9d55;
-  --orange: #d97706;
-  --rot: #b91c1c;
-  --text: #1a1a1a;
-  --grau: #6b7280;
-  --karte: #ffffff;
-  --hintergrund: #f3f4f6;
-  --rand: #e5e7eb;
-}
+  /* Farbe */
+  --grund: #150d08;
+  --grund-hell: #4a3a2e;
+  --text: #f4eee6;
+  --text-leise: #b8aa9a;
+  --linie: rgb(244 238 230 / 14%);
+  --flaeche: #2d231b;
+  --flaeche-hoch: #3a2e24;
+  --feld: rgb(255 255 255 / 6%);
+  --himmel: #8cbde4;
+  --gut: #a3dbac;
+  --warn: #f1b871;
+  --gefahr: #ff9f8f;
+  --knopf: #f4eee6;
+  --knopf-text: #1d1611;
 
-/* Dunkel nach System-Einstellung — außer jemand hat ausdrücklich „hell"
-   gewählt (`data-theme`, z. B. in der claude.ai-Vorschau). */
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --text: #f3f4f6;
-    --grau: #9ca3af;
-    --karte: #1f2430;
-    --hintergrund: #111318;
-    --rand: #333a49;
-    color-scheme: dark;
-  }
-}
+  /* Schrift */
+  --schrift-gross: "Unbounded", "Arial Black", system-ui, sans-serif;
+  --schrift: "Manrope", system-ui, -apple-system, "Segoe UI", sans-serif;
 
-:root[data-theme="dark"] {
-  --text: #f3f4f6;
-  --grau: #9ca3af;
-  --karte: #1f2430;
-  --hintergrund: #111318;
-  --rand: #333a49;
+  /* Form */
+  --rund: 1.5rem;
+  --rund-klein: 0.9rem;
+  --schatten: 0 1px 0 rgb(255 255 255 / 4%) inset, 0 18px 40px -22px rgb(0 0 0 / 70%);
+
+  /* Bewegung: kräftige Ease-out-Kurven statt der schwachen Standardkurven. */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+
+  /* Flugzeug-Icon (Material Icons „flight", Apache 2.0) als Maske. */
+  --icon-flug: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M21 16v-2l-8-5V3.5c0-.83-.67-1.5-1.5-1.5S10 2.67 10 3.5V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z'/%3E%3C/svg%3E");
+  --icon-flug-hell: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23f4eee6' d='M21 16v-2l-8-5V3.5c0-.83-.67-1.5-1.5-1.5S10 2.67 10 3.5V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z'/%3E%3C/svg%3E");
+
   color-scheme: dark;
 }
 
@@ -49,71 +55,129 @@
   display: none !important;
 }
 
+html {
+  background: var(--grund);
+  scrollbar-color: var(--flaeche-hoch) var(--grund);
+  caret-color: var(--himmel);
+}
+
+::selection {
+  color: var(--knopf-text);
+  background: var(--himmel);
+}
+
+::placeholder {
+  color: rgb(184 170 154 / 60%);
+}
+
+/* Lenis (weiches Scrollen) braucht diese drei Regeln. */
+html.lenis,
+html.lenis body {
+  height: auto;
+}
+.lenis.lenis-smooth {
+  scroll-behavior: auto !important;
+}
+
 body {
   margin: 0;
-  font-family:
-    system-ui,
-    -apple-system,
-    "Segoe UI",
-    Roboto,
-    sans-serif;
+  min-height: 100vh;
+  /* Die randlose Bühne (100vw) schließt die Scrollleiste mit ein — nicht seitlich scrollen. */
+  overflow-x: clip;
+  font-family: var(--schrift);
+  font-size: 1rem;
+  line-height: 1.55;
   color: var(--text);
-  background: var(--hintergrund);
+  /* Dunkle Kabine wie im Foto, nur ein Hauch warmes Licht von oben. So gibt
+     es unter dem Foto keine sichtbare Kante. */
+  background:
+    radial-gradient(ellipse 80% 50% at 50% 0%, rgb(255 226 196 / 6%), transparent 70%),
+    var(--grund)
+    fixed;
   /* iPhone: Inhalt nicht unter Notch/Home-Indikator schieben. */
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
     env(safe-area-inset-left);
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2 {
+  font-family: var(--schrift-gross);
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+
+h1 {
+  font-size: clamp(1.7rem, 5vw, 2.6rem);
+  line-height: 1.05;
+  margin: 0 0 0.75rem;
+}
+
+h2 {
+  font-size: 1.05rem;
+  margin: 0;
+}
+
+:focus-visible {
+  outline: 2px solid var(--himmel);
+  outline-offset: 3px;
 }
 
 /* --- Kopfzeile ----------------------------------------------------------- */
 
 .kopf {
+  position: sticky;
+  top: 0;
+  z-index: 5;
   display: flex;
   align-items: center;
-  gap: 0.75rem;
-  padding: 0.75rem 1rem;
-  background: var(--karte);
-  border-bottom: 1px solid var(--rand);
+  gap: 1rem;
+  padding: 0.9rem max(1.25rem, env(safe-area-inset-right));
+  border-bottom: 1px solid var(--linie);
+  background: rgb(34 26 20 / 72%);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
 }
 
 .kopf__titel {
-  font-weight: 600;
+  font-family: var(--schrift-gross);
+  font-size: 1.05rem;
+  letter-spacing: 0.04em;
 }
 
 .kopf__nutzer {
   margin-left: auto;
-  color: var(--grau);
   font-size: 0.85rem;
-  /* Lange Adressen dürfen den Abmelden-Knopf nicht wegdrücken. */
+  color: var(--text-leise);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  max-width: 45vw;
+  min-width: 0;
 }
 
-/* --- Grundgerüst --------------------------------------------------------- */
+/* --- Seitenrahmen -------------------------------------------------------- */
 
 .schirm {
-  max-width: 40rem;
+  max-width: 76rem;
   margin: 0 auto;
-  padding: 1.25rem 1rem 3rem;
+  padding: 1.5rem 1rem 4rem;
 }
 
-h1 {
-  font-size: 1.5rem;
-  margin: 0 0 0.75rem;
-}
-
-h2 {
-  font-size: 1.1rem;
-  margin: 0;
+#ansichtLaden,
+#ansichtAlarme,
+#ansichtDetail {
+  max-width: 42rem;
+  margin-inline: auto;
 }
 
 .karte {
-  background: var(--karte);
-  border-radius: 0.9rem;
-  padding: 1.25rem;
+  background: var(--flaeche);
+  border: 1px solid var(--linie);
+  border-radius: var(--rund);
+  padding: 1.4rem;
   margin-bottom: 1rem;
-  box-shadow: 0 1px 3px rgb(0 0 0 / 8%);
+  box-shadow: var(--schatten);
 }
 
 .karte--mittig {
@@ -121,75 +185,237 @@ h2 {
 }
 
 .hinweis {
-  color: var(--grau);
-  font-size: 0.9rem;
-  margin: 0.35rem 0;
+  color: var(--text-leise);
+  margin: 0.25rem 0 0;
 }
 
 .fussnote {
-  color: var(--grau);
-  font-size: 0.8rem;
-  margin: 0.5rem 0 0;
+  font-size: 0.82rem;
+  color: var(--text-leise);
+  margin: 0.75rem 0 0;
 }
 
 .fehler {
-  color: var(--rot);
-  font-size: 0.9rem;
+  color: var(--gefahr);
+  font-size: 0.92rem;
   margin: 0.75rem 0 0;
 }
 
 .erfolg {
-  color: var(--gruen);
-  font-size: 0.9rem;
+  color: var(--gut);
+  font-size: 0.92rem;
   margin: 0.75rem 0 0;
 }
 
 .symbol {
-  font-size: 2rem;
-  margin-bottom: 0.5rem;
+  width: 2.5rem;
+  height: 2.5rem;
+  margin: 0 auto 0.75rem;
+  background: var(--himmel);
+  -webkit-mask: var(--icon-flug) center / contain no-repeat;
+  mask: var(--icon-flug) center / contain no-repeat;
+}
+
+/* --- Anmeldung: Bühne mit Flugzeugfenster -------------------------------- */
+
+.anmeldung {
+  display: grid;
+  gap: 2rem;
+}
+
+.buehne {
+  position: relative;
+  /* Randlos über die volle Fensterbreite, obwohl .schirm schmaler ist. */
+  width: 100vw;
+  margin-inline: calc(50% - 50vw);
+  margin-top: -1.5rem;
+  height: max(34rem, min(100svh, 56vw));
+  overflow: clip;
+  padding-inline: max(1.25rem, 5vw);
+}
+
+.buehne__zeile {
+  position: absolute;
+  z-index: 2;
+  text-shadow: 0 2px 30px rgb(0 0 0 / 35%);
+  margin: 0;
+  font-family: var(--schrift-gross);
+  font-weight: 500;
+  font-size: clamp(2.6rem, 7.2vw, 6rem);
+  line-height: 0.95;
+  letter-spacing: -0.03em;
+  pointer-events: none;
+}
+
+.buehne__zeile--oben {
+  top: 4%;
+  left: max(1.25rem, 7vw);
+}
+
+.buehne__zeile--unten {
+  right: max(1.25rem, 7vw);
+  bottom: 4%;
+  text-align: right;
+}
+
+.buehne__text {
+  position: absolute;
+  z-index: 2;
+  left: max(1.25rem, 7vw);
+  top: 62%;
+  bottom: 5%;
+  display: flex;
+  flex-direction: column;
+  max-width: 19rem;
+}
+
+.buehne__klein {
+  margin: 0;
+  font-family: var(--schrift-gross);
+  font-size: 1.15rem;
+  line-height: 1.2;
+}
+
+.strich {
+  display: block;
+  width: 1.75rem;
+  height: 1px;
+  margin: 1rem 0;
+  background: var(--text);
+}
+
+/* Der Absatz sitzt unten im dunklen Teil der Wand, weg vom Lichtschein —
+   und bekommt die volle Textfarbe statt der leisen, damit er gut lesbar ist. */
+.buehne__text .hinweis {
+  margin-top: auto;
+  font-size: 0.9rem;
+  color: var(--text);
+  text-shadow: 0 1px 12px rgb(0 0 0 / 60%);
+}
+
+/* Das Foto füllt die ganze Bühne, randlos über die volle Breite. Die
+   Bildränder sind fast schwarz und gehen über einen Verlauf in den
+   Seitenhintergrund über — keine sichtbare Kante. */
+.buehne__bild {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background: var(--grund) url("bilder/fenster-quer.webp") center / cover no-repeat;
+}
+
+.buehne__bild::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(to bottom, var(--grund) 0%, transparent 14%, transparent 80%, var(--grund) 100%),
+    radial-gradient(ellipse 75% 85% at 50% 50%, transparent 55%, rgb(21 13 8 / 70%) 100%);
+}
+
+.anmeldekarte {
+  width: min(27rem, 100%);
+  margin: 0 auto;
+  padding: 1.75rem;
+}
+
+.anmeldekarte__titel {
+  font-size: 1.35rem;
+}
+
+/* Schmal (Handy): Hochformat-Foto oben, die Zeilen liegen oben und unten
+   darauf (alle in derselben Rasterzelle), der kleine Text darunter. */
+@media (max-width: 760px) {
+  .buehne {
+    display: grid;
+    height: auto;
+    padding-inline: 0;
+  }
+
+  .buehne__bild {
+    position: relative;
+    grid-area: 1 / 1;
+    aspect-ratio: 3 / 4;
+    background-image: url("bilder/fenster-hoch.webp");
+  }
+
+  .buehne__zeile {
+    position: relative;
+    grid-area: 1 / 1;
+    font-size: clamp(2.2rem, 11vw, 3.2rem);
+  }
+
+  .buehne__zeile--oben {
+    top: auto;
+    left: auto;
+    align-self: start;
+    justify-self: start;
+    margin: 9% 0 0 1.25rem;
+  }
+
+  .buehne__zeile--unten {
+    right: auto;
+    bottom: auto;
+    align-self: end;
+    justify-self: end;
+    margin: 0 1.25rem 9% 0;
+  }
+
+  .buehne__text {
+    position: static;
+    grid-row: 2;
+    max-width: none;
+    padding: 0.5rem 1.25rem 0;
+  }
 }
 
 /* --- Formulare ----------------------------------------------------------- */
 
 label {
   display: block;
-  font-size: 0.85rem;
-  font-weight: 500;
-  margin: 0.9rem 0 0.3rem;
+  margin: 1rem 0 0.4rem;
+  font-size: 0.82rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-leise);
 }
 
 input,
 select,
 textarea {
   width: 100%;
-  padding: 0.6rem 0.7rem;
-  font-size: 1rem; /* unter 16px zoomt iOS beim Antippen hinein */
-  font-family: inherit;
+  padding: 0.85rem 1rem;
+  font: inherit;
   color: var(--text);
-  background: var(--hintergrund);
-  border: 1px solid var(--rand);
-  border-radius: 0.5rem;
+  background: var(--feld);
+  border: 1px solid var(--linie);
+  border-radius: var(--rund-klein);
+  transition:
+    border-color 160ms ease,
+    box-shadow 160ms ease;
 }
 
 input:focus,
 select:focus,
 textarea:focus {
-  outline: 2px solid var(--blau);
-  outline-offset: 1px;
+  outline: none;
+  border-color: var(--himmel);
+  box-shadow: 0 0 0 3px rgb(140 189 228 / 25%);
+}
+
+select option {
+  background: var(--grund);
 }
 
 textarea {
   resize: vertical;
+  min-height: 4.5rem;
 }
 
-/* M11: Der Freitext-Bereich setzt sich sichtbar vom Formular ab. Er ist ein
-   Hilfsmittel, kein Pflichtfeld — das soll man sehen, ohne es zu lesen. */
 .entwurf {
-  padding: 0.75rem;
-  margin-bottom: 0.5rem;
-  background: var(--hintergrund);
-  border: 1px dashed var(--rand);
-  border-radius: 0.6rem;
+  padding: 1rem;
+  border: 1px dashed var(--linie);
+  border-radius: var(--rund-klein);
 }
 
 .entwurf label {
@@ -197,21 +423,24 @@ textarea {
 }
 
 .entwurf .btn {
+  margin-top: 0.75rem;
   width: 100%;
-  margin-top: 0.5rem;
 }
 
 .paar {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 0.75rem;
+  gap: 0 0.9rem;
 }
 
 .schalter {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
-  font-weight: 400;
+  gap: 0.6rem;
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 0.95rem;
+  color: var(--text);
 }
 
 .schalter input {
@@ -219,72 +448,120 @@ textarea {
 }
 
 details {
-  margin-top: 1rem;
-  border-top: 1px solid var(--rand);
-  padding-top: 0.75rem;
+  margin-top: 1.25rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--linie);
 }
 
 summary {
   cursor: pointer;
-  font-size: 0.9rem;
-  color: var(--grau);
+  color: var(--text-leise);
 }
 
 /* --- Knöpfe -------------------------------------------------------------- */
 
 .btn {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
   width: 100%;
   margin-top: 0.75rem;
-  padding: 0.75rem 1rem;
-  font-size: 1rem;
-  font-family: inherit;
-  font-weight: 500;
-  border: 1px solid var(--rand);
-  border-radius: 0.5rem;
-  background: var(--karte);
+  padding: 0.85rem 1.5rem;
+  font: 600 0.95rem var(--schrift);
   color: var(--text);
+  text-decoration: none;
+  background: transparent;
+  border: 1px solid var(--linie);
+  border-radius: 999px;
   cursor: pointer;
+  transition:
+    transform 160ms var(--ease-out),
+    background 200ms ease,
+    border-color 200ms ease;
+}
+
+/* Hover nur mit echter Maus — auf dem Handy bliebe er sonst „hängen". */
+@media (hover: hover) and (pointer: fine) {
+  .btn:hover {
+    border-color: rgb(244 238 230 / 40%);
+  }
+
+  .btn--primaer:hover {
+    background: #fff;
+    border-color: #fff;
+  }
+
+  .liste > .karte {
+    transition:
+      transform 200ms var(--ease-out),
+      border-color 200ms ease;
+  }
+
+  .liste > .karte:hover {
+    transform: translateY(-2px);
+    border-color: rgb(244 238 230 / 22%);
+  }
+}
+
+/* Drücken: sofort spürbar kleiner — die Oberfläche „hört zu". */
+.btn:active {
+  transform: scale(0.97);
 }
 
 .btn:disabled {
-  opacity: 0.55;
+  opacity: 0.5;
   cursor: progress;
 }
 
+/* Hauptaktion: heller Pill-Knopf mit kleinem Flugzeug-Kreis daneben. */
 .btn--primaer {
-  background: var(--blau);
-  border-color: var(--blau);
-  color: #fff;
+  color: var(--knopf-text);
+  background: var(--knopf);
+  border-color: var(--knopf);
+}
+
+/* Kleiner dunkler Kreis mit Flugzeug — gezeichnetes Icon, kein Textzeichen. */
+.btn--primaer::after {
+  content: "";
+  flex: none;
+  width: 1.6rem;
+  height: 1.6rem;
+  margin-right: -0.9rem;
+  border-radius: 50%;
+  background: var(--knopf-text) var(--icon-flug-hell) center / 0.85rem no-repeat;
 }
 
 .btn--gefahr {
-  color: var(--rot);
+  color: var(--gefahr);
+  border-color: rgb(255 159 143 / 35%);
 }
 
 .btn--schlicht {
-  background: transparent;
+  color: var(--text);
 }
 
-/* In Kopfzeile und Kartenfuß sollen Knöpfe nicht die volle Breite nehmen. */
 .kopf .btn,
 .listenkopf .btn,
 .alarm__knoepfe .btn,
 .dialogKnoepfe .btn {
   width: auto;
   margin-top: 0;
-  padding: 0.5rem 0.9rem;
-  font-size: 0.9rem;
+}
+
+.kopf .btn {
+  padding: 0.5rem 1rem;
+  font-size: 0.85rem;
 }
 
 /* --- Alarmliste ---------------------------------------------------------- */
 
 .listenkopf {
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   justify-content: space-between;
   gap: 1rem;
-  margin-bottom: 1rem;
+  margin: 1rem 0 1.5rem;
 }
 
 .listenkopf h1 {
@@ -292,188 +569,253 @@ summary {
 }
 
 .liste {
-  list-style: none;
+  display: grid;
+  gap: 1rem;
   margin: 0;
   padding: 0;
+  list-style: none;
+}
+
+.liste > li.karte {
+  margin-bottom: 0;
 }
 
 .alarm__kopf {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 0.75rem;
+  gap: 1rem;
 }
 
 .alarm__preis {
-  font-weight: 600;
-  color: var(--gruen);
+  font-weight: 700;
+  color: var(--gut);
   white-space: nowrap;
 }
 
 .alarm__knoepfe {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.5rem;
-  margin-top: 0.9rem;
+  margin-top: 1rem;
 }
 
-/* Pausierte Alarme sichtbar zurücknehmen — aber nicht so weit, dass man sie
-   nicht mehr lesen kann. */
+.alarm__knoepfe .btn {
+  padding: 0.55rem 1.1rem;
+  font-size: 0.88rem;
+}
+
 .alarm--pausiert {
-  opacity: 0.65;
+  opacity: 0.55;
 }
 
 .alarm--pausiert .alarm__preis {
-  color: var(--grau);
+  color: var(--text-leise);
 }
 
-/* --- Detailansicht (M9) --------------------------------------------------- */
-
-.zurueck {
-  margin: 0 0 0.75rem;
-  padding-left: 0;
-}
-
-.abschnitt {
-  font-size: 1rem;
-  margin: 1.5rem 0 0.75rem;
-}
-
-/* Die Strecke in der Liste ist ein Knopf — sieht aber aus wie eine
-   Überschrift. */
 .alarm__oeffnen {
   padding: 0;
-  border: none;
-  background: none;
-  font: inherit;
-  color: inherit;
-  cursor: pointer;
+  font-family: var(--schrift-gross);
+  font-size: 1.2rem;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  color: var(--text);
   text-align: left;
+  background: none;
+  border: none;
+  cursor: pointer;
 }
 
 .alarm__oeffnen:hover,
 .alarm__oeffnen:focus-visible {
-  color: var(--blau);
-  text-decoration: underline;
+  color: var(--himmel);
+}
+
+/* --- Detailansicht ------------------------------------------------------- */
+
+.zurueck {
+  width: auto;
+  margin: 0 0 1.5rem;
+}
+
+.abschnitt {
+  margin: 2.5rem 0 1rem;
+  font-size: 1.15rem;
 }
 
 .bewertung__preis {
-  font-size: 1.6rem;
-  font-weight: 600;
-  margin-right: 0.6rem;
+  margin-right: 0.75rem;
+  font-family: var(--schrift-gross);
+  font-size: clamp(2rem, 7vw, 2.8rem);
+  font-weight: 500;
+  letter-spacing: -0.02em;
 }
 
 .badge {
   display: inline-block;
-  padding: 0.2rem 0.6rem;
-  border-radius: 999px;
-  font-size: 0.8rem;
-  font-weight: 500;
+  padding: 0.25rem 0.75rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
   vertical-align: middle;
-  color: #fff;
-  background: var(--grau);
+  border: 1px solid currentColor;
+  border-radius: 999px;
 }
 
 .badge--gut {
-  background: var(--gruen);
+  color: var(--gut);
 }
 
 .badge--warn {
-  background: var(--orange);
+  color: var(--warn);
 }
 
 .badge--neutral {
-  background: var(--grau);
+  color: var(--text-leise);
 }
 
 .verlauf {
-  margin: 1.25rem 0 0;
+  margin: 1.5rem 0 0;
 }
 
 .verlauf svg {
+  display: block;
   width: 100%;
   height: auto;
-  display: block;
 }
 
 .verlauf__linie {
   fill: none;
-  stroke: var(--blau);
+  stroke: var(--himmel);
   stroke-width: 2;
   stroke-linejoin: round;
   stroke-linecap: round;
 }
 
 .verlauf__flaeche {
-  fill: var(--blau);
-  opacity: 0.12;
+  fill: var(--himmel);
+  opacity: 0.14;
   stroke: none;
 }
 
 .verlauf__marke {
-  fill: var(--gruen);
+  fill: var(--gut);
 }
 
 .verlauf__achse {
-  margin-top: 0.25rem;
+  margin-top: 0.4rem;
+  font-variant-numeric: tabular-nums;
 }
 
 .angebot__kopf {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 0.75rem;
+  gap: 1rem;
   margin-bottom: 0.5rem;
 }
 
 .angebot__preis {
-  font-size: 1.15rem;
-  font-weight: 600;
+  font-family: var(--schrift-gross);
+  font-size: 1.35rem;
+  font-weight: 500;
 }
 
 .angebot__flug {
-  margin: 0.25rem 0;
-  font-size: 0.9rem;
+  margin: 0.3rem 0 0;
+  font-size: 0.92rem;
+  font-variant-numeric: tabular-nums;
 }
 
-/* --- Benachrichtigungs-Karte --------------------------------------------- */
+.buchen .btn,
+.angebot > .btn {
+  width: auto;
+}
+
+/* --- Push-Karte ---------------------------------------------------------- */
 
 .push {
   display: flex;
   align-items: center;
   gap: 1rem;
-  flex-wrap: wrap;
 }
 
 .push__text {
-  flex: 1 1 14rem;
+  flex: 1;
+  min-width: 0;
 }
 
 .push .btn {
   width: auto;
   margin-top: 0;
-  flex-shrink: 0;
+  white-space: nowrap;
 }
 
-/* --- Dialog -------------------------------------------------------------- */
+@media (max-width: 520px) {
+  .push {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .push .btn {
+    width: 100%;
+  }
+
+  .listenkopf {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .listenkopf .btn {
+    width: 100%;
+  }
+
+  .paar {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* --- Dialog „Neuer Alarm" ------------------------------------------------ */
 
 dialog {
-  width: min(32rem, 92vw);
-  border: none;
-  border-radius: 0.9rem;
-  padding: 1.25rem;
+  width: min(34rem, 92vw);
+  max-height: 90vh;
+  padding: 1.75rem;
   color: var(--text);
-  background: var(--karte);
+  background: #2b2119;
+  border: 1px solid var(--linie);
+  border-radius: var(--rund);
+  box-shadow: 0 40px 80px -20px rgb(0 0 0 / 70%);
+}
+
+dialog h2 {
+  font-size: 1.3rem;
+  margin-bottom: 1rem;
 }
 
 dialog::backdrop {
-  background: rgb(0 0 0 / 45%);
+  background: rgb(15 10 7 / 70%);
+}
+
+/* Der Dialog öffnet mit kurzem, kräftigem Ease-out aus 96 % — nie aus null. */
+dialog[open] {
+  transition:
+    opacity 240ms var(--ease-out),
+    transform 240ms var(--ease-out);
+}
+
+@starting-style {
+  dialog[open] {
+    opacity: 0;
+    transform: scale(0.96);
+  }
 }
 
 .dialogKnoepfe {
   display: flex;
   justify-content: flex-end;
-  gap: 0.5rem;
-  margin-top: 1.25rem;
+  gap: 0.6rem;
+  margin-top: 1.5rem;
 }
 
 /* --- Ladeanzeige --------------------------------------------------------- */
@@ -482,8 +824,8 @@ dialog::backdrop {
   width: 2rem;
   height: 2rem;
   margin: 0 auto 0.75rem;
-  border: 3px solid var(--rand);
-  border-top-color: var(--blau);
+  border: 2px solid var(--linie);
+  border-top-color: var(--himmel);
   border-radius: 50%;
   animation: dreh 0.9s linear infinite;
 }
@@ -494,24 +836,17 @@ dialog::backdrop {
   }
 }
 
-/* Wer „Bewegung reduzieren" eingestellt hat, bekommt keinen Kreisel. */
-@media (prefers-reduced-motion: reduce) {
-  .spinner {
-    animation: none;
-  }
-}
-
 /* M12: Der Löschen-Knopf sieht aus wie ein Verweis, nicht wie eine Aktion,
    die man aus Versehen trifft. Er steht ganz unten in der Liste. */
 .konto {
-  margin-top: 2.5rem;
+  margin-top: 3rem;
   text-align: center;
 }
 
 .verweis {
   padding: 0.25rem;
   font: inherit;
-  color: var(--grau);
+  color: var(--text-leise);
   text-decoration: underline;
   background: none;
   border: none;
@@ -519,14 +854,23 @@ dialog::backdrop {
 }
 
 .verweis:hover {
-  color: var(--rot, #b3261e);
+  color: var(--gefahr);
 }
 
 /* Hinweisband im Demo-Modus (demo.js) */
 .demo-band {
-  background: var(--orange);
-  color: #fff;
-  font-size: 0.85rem;
-  padding: 0.5rem 1rem;
+  padding: 0.55rem 1rem;
+  font-size: 0.82rem;
   text-align: center;
+  color: var(--knopf-text);
+  background: var(--warn);
+}
+
+/* Wer „Bewegung reduzieren" eingestellt hat, bekommt keine ziehenden Wolken
+   und keinen Kreisel. */
+@media (prefers-reduced-motion: reduce) {
+  .spinner,
+  .wolke {
+    animation: none;
+  }
 }
