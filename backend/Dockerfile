@@ -23,15 +23,16 @@ COPY scripts ./scripts
 
 EXPOSE 8000
 
-# Zwei Prozesse aus DEMSELBEN Bild — der Hoster startet sie als getrennte
-# Dienste und überschreibt dafür den Befehl:
+# Zwei Prozesse aus DEMSELBEN Bild — der Hoster startet sie als zwei Dienste.
+# Welcher es wird, entscheidet die Umgebungsvariable ROLLE, nicht ein
+# überschriebener Befehl: So braucht der Worker-Dienst nur eine Variable mehr.
 #
-#   API     (dieser Standard):  uvicorn app.main:app --host 0.0.0.0 --port 8000
-#   Worker  (überschreiben):    python -m app.jobs.worker
+#   API     (Standard):     uvicorn auf $PORT (Railway & Co. geben ihn vor)
+#   Worker  (ROLLE=worker): python -m app.jobs.worker
 #
 # **Genau eine Worker-Instanz.** Zwei würden dieselben Alarme doppelt prüfen;
 # der Grund steht in CLAUDE.md unter der APScheduler-Entscheidung.
 #
 # Readiness-Probe des Hosters auf **/health/ready** stellen, nicht auf
 # /health — letzteres antwortet absichtlich immer mit 200.
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["sh", "-c", "if [ \"$ROLLE\" = worker ]; then exec python -m app.jobs.worker; else exec uvicorn app.main:app --host 0.0.0.0 --port \"${PORT:-8000}\"; fi"]

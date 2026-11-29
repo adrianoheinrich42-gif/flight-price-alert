@@ -1,0 +1,11 @@
+# Was `railway up` NICHT hochladen darf. Die Schlüssel kommen als
+# Railway-Variablen in den Dienst, nie als Datei.
+.env
+.env.*
+!.env.example
+.venv/
+__pycache__/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+tests/

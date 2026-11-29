@@ -15,7 +15,12 @@ export const AppConfig = {
   //   Wichtig: Das Backend muss dann mit --host 0.0.0.0 laufen (siehe
   //   web/README.md), sonst ist es vom Handy aus nicht erreichbar.
   // - Ab dem Deployment: die öffentliche HTTPS-Adresse deines Hosters.
-  apiBaseURL: "http://127.0.0.1:8000",
+  //
+  // Läuft die Seite selbst lokal, nimmt sie das lokale Backend, sonst das
+  // Backend bei Railway. So braucht es keine zweite config.js fürs Deployment.
+  apiBaseURL: ["localhost", "127.0.0.1"].includes(location.hostname)
+    ? "http://127.0.0.1:8000"
+    : "https://api-production-84234ae4.up.railway.app",
 
   // --- Supabase (nur zum Anmelden) -----------------------------------------
   //
